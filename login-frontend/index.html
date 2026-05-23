@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI 招聘系统</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --panel: #fff;
+        --text: #101828;
+        --muted: #667085;
+        --line: #d0d5dd;
+        --primary: #155eef;
+        --primary-dark: #0b4bc2;
+        --success: #067647;
+        --danger: #b42318;
+        --shadow: 0 18px 48px rgba(16, 24, 40, .14);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: var(--text);
+        background: var(--bg);
+        font-family: Inter, "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+      }
+      button, input { font: inherit; }
+      button { cursor: pointer; }
+      button:disabled { cursor: not-allowed; opacity: .65; }
+      .page {
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 440px;
+      }
+      .hero {
+        position: relative;
+        display: flex;
+        align-items: flex-end;
+        min-height: 100vh;
+        padding: 56px;
+        color: #fff;
+        background:
+          linear-gradient(90deg, rgba(9, 18, 35, .88), rgba(9, 18, 35, .62)),
+          url("https://images.unsplash.com/photo-1556761175-b413da4baf72?auto=format&fit=crop&w=1800&q=80") center / cover;
+      }
+      .hero-inner { max-width: 760px; }
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        height: 30px;
+        padding: 0 12px;
+        border: 1px solid rgba(255, 255, 255, .28);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .12);
+        font-size: 13px;
+      }
+      h1 {
+        margin: 22px 0 14px;
+        font-size: clamp(42px, 5vw, 72px);
+        line-height: 1.05;
+        letter-spacing: 0;
+      }
+      .hero p {
+        max-width: 650px;
+        margin: 0;
+        color: #d0d5dd;
+        font-size: 18px;
+        line-height: 1.7;
+      }
+      .feature-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(150px, 1fr));
+        gap: 12px;
+        margin-top: 34px;
+      }
+      .feature {
+        min-height: 112px;
+        padding: 16px;
+        border: 1px solid rgba(255, 255, 255, .18);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, .1);
+        backdrop-filter: blur(8px);
+      }
+      .feature strong { display: block; margin-bottom: 8px; font-size: 18px; }
+      .feature span { color: #d0d5dd; font-size: 13px; line-height: 1.55; }
+      .auth {
+        display: flex;
+        align-items: center;
+        padding: 36px;
+        background: #fff;
+      }
+      .card { width: 100%; }
+      .card h2 { margin: 0; font-size: 28px; }
+      .card > p { margin: 8px 0 28px; color: var(--muted); line-height: 1.6; }
+      label {
+        display: block;
+        margin-bottom: 7px;
+        color: #344054;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .field { margin-bottom: 14px; }
+      input {
+        width: 100%;
+        height: 44px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 0 12px;
+        outline: none;
+        background: #fff;
+      }
+      input:focus { border-color: #84caff; box-shadow: 0 0 0 3px rgba(21, 94, 239, .12); }
+      .actions { display: grid; gap: 10px; margin-top: 20px; }
+      .btn {
+        height: 44px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        font-weight: 800;
+      }
+      .btn.primary { color: #fff; background: var(--primary); }
+      .btn.primary:hover { background: var(--primary-dark); }
+      .btn.ghost { color: #344054; background: #fff; border-color: var(--line); }
+      .btn.text { height: auto; padding: 0; color: var(--primary); background: transparent; border: 0; }
+      .status {
+        min-height: 44px;
+        margin-top: 16px;
+        padding: 11px 12px;
+        border: 1px solid #e4e7ec;
+        border-radius: 6px;
+        color: var(--muted);
+        background: #f9fafb;
+        line-height: 1.5;
+      }
+      .status.success { color: var(--success); border-color: #abefc6; background: #f6fef9; }
+      .status.error { color: var(--danger); border-color: #fecdca; background: #fffbfa; }
+      .small-links {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 18px;
+      }
+      .small-links a { color: var(--primary); text-decoration: none; font-weight: 700; }
+      .modal {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 18px;
+        background: rgba(16, 24, 40, .48);
+        z-index: 20;
+      }
+      .hidden { display: none; }
+      .dialog {
+        width: min(520px, 100%);
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: var(--shadow);
+      }
+      .dialog header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 22px 22px 12px;
+      }
+      .dialog h3 { margin: 0; font-size: 22px; }
+      .dialog p { margin: 6px 0 0; color: var(--muted); line-height: 1.5; }
+      .dialog-body { padding: 10px 22px 22px; }
+      .role-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+      .role-card {
+        min-height: 92px;
+        padding: 14px;
+        border: 1px solid #e4e7ec;
+        border-radius: 8px;
+        background: #fff;
+        text-align: left;
+      }
+      .role-card.active { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(21, 94, 239, .1); }
+      .role-card strong { display: block; margin-bottom: 6px; }
+      .role-card span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+      .close {
+        width: 34px;
+        height: 34px;
+        border: 1px solid #e4e7ec;
+        border-radius: 6px;
+        background: #fff;
+      }
+      @media (max-width: 980px) {
+        .page { grid-template-columns: 1fr; }
+        .hero { min-height: 420px; padding: 34px 22px; }
+        .feature-grid { grid-template-columns: 1fr; }
+        .auth { padding: 28px 20px 42px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <section class="hero">
+        <div class="hero-inner">
+          <span class="eyebrow">AI Agent 智能招聘系统</span>
+          <h1>一个入口，进入你的招聘工作流</h1>
+          <p>登录后系统会读取后端返回的角色，自动进入 HR 招聘工作台或候选人门户。注册入口独立处理，避免把测试账号和真实操作混在一起。</p>
+          <div class="feature-grid">
+            <div class="feature"><strong>HR 工作台</strong><span>管理岗位、投递、面试和 AI 招聘问答。</span></div>
+            <div class="feature"><strong>候选人门户</strong><span>完善资料、上传简历、投递岗位并处理面试邀请。</span></div>
+            <div class="feature"><strong>AI 助手</strong><span>基于系统真实数据回答招聘问题。</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="auth">
+        <div class="card">
+          <h2>登录系统</h2>
+          <p>输入账号和密码后，系统会自动判断身份并跳转。</p>
+          <div class="field">
+            <label for="loginUsername">用户名</label>
+            <input id="loginUsername" autocomplete="username" />
+          </div>
+          <div class="field">
+            <label for="loginPassword">密码</label>
+            <input id="loginPassword" type="password" autocomplete="current-password" />
+          </div>
+          <div class="actions">
+            <button id="loginBtn" class="btn primary" onclick="login()">登录并进入工作台</button>
+          </div>
+          <div id="statusBox" class="status">登录成功后会自动进入对应工作台。</div>
+          <div class="small-links">
+            <a href="/user">游客入口</a>
+            <a href="javascript:void(0)" onclick="openRegisterModal()">注册账号</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="registerModal" class="modal hidden" onclick="closeRegisterModal(event)">
+      <section class="dialog" onclick="event.stopPropagation()">
+        <header>
+          <div>
+            <h3>注册账号</h3>
+            <p>请选择账号角色，再填写用户名和密码。</p>
+          </div>
+          <button class="close" onclick="closeRegisterModal()">×</button>
+        </header>
+        <div class="dialog-body">
+          <div class="role-grid">
+            <button id="roleHr" class="role-card active" onclick="selectRole('hr')">
+              <strong>HR</strong>
+              <span>发布岗位、管理候选人和面试。</span>
+            </button>
+            <button id="roleCandidate" class="role-card" onclick="selectRole('candidate')">
+              <strong>求职者</strong>
+              <span>浏览岗位、上传简历并响应面试。</span>
+            </button>
+          </div>
+          <div class="field">
+            <label for="registerUsername">用户名</label>
+            <input id="registerUsername" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="registerPassword">密码</label>
+            <input id="registerPassword" type="password" autocomplete="new-password" />
+          </div>
+          <div class="field">
+            <label for="confirmPassword">确认密码</label>
+            <input id="confirmPassword" type="password" autocomplete="new-password" />
+          </div>
+          <div class="actions">
+            <button id="registerBtn" class="btn primary" onclick="register()">完成注册</button>
+            <button class="btn ghost" onclick="closeRegisterModal()">取消</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      const apiBase = "http://127.0.0.1:8080/api";
+      let selectedRole = "hr";
+
+      function setStatus(message, type = "") {
+        statusBox.textContent = message;
+        statusBox.className = `status ${type}`;
+      }
+
+      function setLoading(button, loading, text) {
+        if (!button) return;
+        if (loading) {
+          button.dataset.oldText = button.textContent;
+          button.textContent = text;
+          button.disabled = true;
+        } else {
+          button.textContent = button.dataset.oldText || button.textContent;
+          button.disabled = false;
+        }
+      }
+
+      function openRegisterModal() {
+        registerModal.classList.remove("hidden");
+        registerUsername.focus();
+      }
+
+      function closeRegisterModal(event) {
+        if (event && event.target !== registerModal) return;
+        registerModal.classList.add("hidden");
+      }
+
+      function selectRole(role) {
+        selectedRole = role;
+        roleHr.classList.toggle("active", role === "hr");
+        roleCandidate.classList.toggle("active", role === "candidate");
+      }
+
+      async function requestJson(url, options = {}) {
+        try {
+          const res = await fetch(url, options);
+          const text = await res.text();
+          const data = text ? JSON.parse(text) : {};
+          if (!res.ok) return { error: data.error || `请求失败：HTTP ${res.status}` };
+          return data;
+        } catch (err) {
+          return { error: `请求异常：${err.message}` };
+        }
+      }
+
+      async function register() {
+        const username = registerUsername.value.trim();
+        const password = registerPassword.value.trim();
+        const confirm = confirmPassword.value.trim();
+        if (!username || !password || !confirm) return setStatus("请完整填写注册信息。", "error");
+        if (password !== confirm) return setStatus("两次输入的密码不一致。", "error");
+
+        setLoading(registerBtn, true, "注册中...");
+        const data = await requestJson(`${apiBase}/auth/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password, role: selectedRole }),
+        });
+        setLoading(registerBtn, false);
+        if (data.error) return setStatus(data.error, "error");
+
+        loginUsername.value = username;
+        loginPassword.value = "";
+        closeRegisterModal();
+        setStatus("注册成功，请输入密码登录。", "success");
+      }
+
+      async function login() {
+        const username = loginUsername.value.trim();
+        const password = loginPassword.value.trim();
+        if (!username || !password) return setStatus("请输入用户名和密码。", "error");
+
+        setLoading(loginBtn, true, "登录中...");
+        const data = await requestJson(`${apiBase}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        setLoading(loginBtn, false);
+        if (data.error) return setStatus(data.error, "error");
+
+        const role = data.user && data.user.role;
+        if (role === "hr") {
+          sessionStorage.setItem("hr_token", data.token);
+          setStatus("登录成功，正在进入 HR 工作台...", "success");
+          setTimeout(() => location.href = `/hr?token=${encodeURIComponent(data.token)}`, 450);
+          return;
+        }
+        if (role === "candidate") {
+          sessionStorage.setItem("candidate_token", data.token);
+          setStatus("登录成功，正在进入候选人门户...", "success");
+          setTimeout(() => location.href = `/user?token=${encodeURIComponent(data.token)}`, 450);
+          return;
+        }
+        setStatus("登录成功，但后端返回的角色未知。", "error");
+      }
+
+      loginPassword.addEventListener("keydown", event => {
+        if (event.key === "Enter") login();
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,305 @@
+syntax = "proto3";
+
+// package 是 proto 世界里的命名空间，生成代码后会对应到 Go 包。
+package recruit;
+
+// go_package 告诉 protoc：生成的 Go 代码应该放在哪个 Go 包里。
+option go_package = "logic-grpc-service/internal/rpc/recruitpb";
+
+// AuthService 是 Web 服务和 Logic 服务之间的“合同”。
+// Web 只能调用这里声明过的方法；Logic 必须实现这里声明过的方法。
+service AuthService {
+  // Register 表示远程注册方法：
+  // Web 发送 RegisterRequest，Logic 返回 RegisterResponse。
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+
+  // Login 表示远程登录方法：
+  // Web 发送 LoginRequest，Logic 校验账号密码后返回用户信息。
+  rpc Login(LoginRequest) returns (LoginResponse);
+}
+
+service JobService {
+  rpc CreateJob(CreateJobRequest) returns (JobResponse);
+  rpc ListMyJobs(UserIDRequest) returns (JobListResponse);
+  rpc ListPublicJobs(Empty) returns (JobListResponse);
+  rpc GetPublicJob(IDRequest) returns (JobResponse);
+  rpc UpdateJob(UpdateJobRequest) returns (MessageResponse);
+  rpc CloseJob(OwnerResourceRequest) returns (MessageResponse);
+}
+
+service CandidateService {
+  rpc GetProfile(UserIDRequest) returns (ProfileResponse);
+  rpc SaveProfile(SaveProfileRequest) returns (MessageResponse);
+  rpc UploadResume(UploadResumeRequest) returns (ResumeResponse);
+  rpc GetLatestResume(UserIDRequest) returns (ResumeResponse);
+  rpc GetLatestResumeURL(UserIDRequest) returns (ResumeURLResponse);
+  rpc ApplyJob(ApplyJobRequest) returns (MessageResponse);
+  rpc ListMyApplications(UserIDRequest) returns (ApplicationListResponse);
+  rpc ListHRApplications(HRApplicationFilterRequest) returns (ApplicationListResponse);
+  rpc UpdateApplicationStatus(UpdateApplicationStatusRequest) returns (MessageResponse);
+  rpc GetApplicationResumeURL(OwnerResourceRequest) returns (ResumeURLResponse);
+}
+
+service InterviewService {
+  rpc CreateInterview(CreateInterviewRequest) returns (IDResponse);
+  rpc ListHRInterviews(UserIDRequest) returns (InterviewListResponse);
+  rpc ListCandidateInterviews(UserIDRequest) returns (InterviewListResponse);
+  rpc UpdateInterviewStatus(UpdateInterviewStatusRequest) returns (MessageResponse);
+}
+
+service AIChatService {
+  rpc Chat(AIChatRequest) returns (AIChatResponse);
+  rpc ListHistory(UserIDRequest) returns (AIChatHistoryResponse);
+}
+
+// 注册请求。字段后面的数字是 protobuf 的字段编号，确定后不要随便改。
+message RegisterRequest {
+  string username = 1;
+  string password = 2;
+  string role = 3;
+}
+
+// 注册响应。user_id 在 Go 生成代码里会变成 UserId。
+message RegisterResponse {
+  int64 user_id = 1;
+  string message = 2;
+}
+
+// 登录请求。
+message LoginRequest {
+  string username = 1;
+  string password = 2;
+}
+
+// 登录响应。Logic 不返回 JWT，只返回生成 JWT 所需的用户信息。
+message LoginResponse {
+  int64 user_id = 1;
+  string username = 2;
+  string role = 3;
+}
+
+message Empty {}
+
+message IDRequest {
+  int64 id = 1;
+}
+
+message UserIDRequest {
+  int64 user_id = 1;
+}
+
+message OwnerResourceRequest {
+  int64 owner_id = 1;
+  int64 id = 2;
+}
+
+message MessageResponse {
+  string message = 1;
+}
+
+message IDResponse {
+  int64 id = 1;
+  string message = 2;
+}
+
+message Job {
+  int64 id = 1;
+  int64 hr_id = 2;
+  string title = 3;
+  string description = 4;
+  string requirements = 5;
+  string location = 6;
+  string salary = 7;
+  string status = 8;
+  string created_at = 9;
+  string updated_at = 10;
+}
+
+message CreateJobRequest {
+  int64 hr_id = 1;
+  string title = 2;
+  string description = 3;
+  string requirements = 4;
+  string location = 5;
+  string salary = 6;
+}
+
+message UpdateJobRequest {
+  int64 id = 1;
+  int64 hr_id = 2;
+  string title = 3;
+  string description = 4;
+  string requirements = 5;
+  string location = 6;
+  string salary = 7;
+  string status = 8;
+}
+
+message JobResponse {
+  Job job = 1;
+  string message = 2;
+}
+
+message JobListResponse {
+  repeated Job jobs = 1;
+}
+
+message CandidateProfile {
+  int64 id = 1;
+  int64 user_id = 2;
+  string username = 3;
+  string real_name = 4;
+  string phone = 5;
+  string email = 6;
+  string school = 7;
+  string education = 8;
+  string skills = 9;
+  string project_experience = 10;
+}
+
+message ProfileResponse {
+  CandidateProfile profile = 1;
+}
+
+message SaveProfileRequest {
+  int64 user_id = 1;
+  string real_name = 2;
+  string phone = 3;
+  string email = 4;
+  string school = 5;
+  string education = 6;
+  string skills = 7;
+  string project_experience = 8;
+}
+
+message UploadResumeRequest {
+  int64 user_id = 1;
+  string file_name = 2;
+  string file_type = 3;
+  int64 file_size = 4;
+  bytes content = 5;
+}
+
+message Resume {
+  int64 id = 1;
+  int64 user_id = 2;
+  string object_key = 3;
+  string file_name = 4;
+  string file_type = 5;
+  int64 file_size = 6;
+  string created_at = 7;
+}
+
+message ResumeResponse {
+  Resume resume = 1;
+  bool exists = 2;
+  string message = 3;
+}
+
+message ApplyJobRequest {
+  int64 candidate_id = 1;
+  int64 job_id = 2;
+}
+
+message HRApplicationFilterRequest {
+  int64 hr_id = 1;
+  string keyword = 2;
+  string status = 3;
+  string education = 4;
+  int64 job_id = 5;
+}
+
+message UpdateApplicationStatusRequest {
+  int64 hr_id = 1;
+  int64 application_id = 2;
+  string status = 3;
+}
+
+message Application {
+  int64 id = 1;
+  int64 job_id = 2;
+  int64 candidate_id = 3;
+  int64 resume_id = 4;
+  string status = 5;
+  string created_at = 6;
+  string updated_at = 7;
+  string job_title = 8;
+  string job_location = 9;
+  string job_salary = 10;
+  string candidate_username = 11;
+  string real_name = 12;
+  string phone = 13;
+  string email = 14;
+  string school = 15;
+  string education = 16;
+  string skills = 17;
+  string project_experience = 18;
+  string resume_file_name = 19;
+}
+
+message ApplicationListResponse {
+  repeated Application applications = 1;
+}
+
+message ResumeURLResponse {
+  string download_url = 1;
+  string file_name = 2;
+  int64 expires_in = 3;
+}
+
+message CreateInterviewRequest {
+  int64 hr_id = 1;
+  int64 application_id = 2;
+  string interview_time = 3;
+  string mode = 4;
+  string location = 5;
+  string note = 6;
+}
+
+message UpdateInterviewStatusRequest {
+  int64 hr_id = 1;
+  int64 interview_id = 2;
+  string status = 3;
+}
+
+message Interview {
+  int64 id = 1;
+  int64 application_id = 2;
+  int64 job_id = 3;
+  int64 hr_id = 4;
+  int64 candidate_id = 5;
+  string interview_time = 6;
+  string mode = 7;
+  string location = 8;
+  string note = 9;
+  string status = 10;
+  string job_title = 11;
+  string candidate_name = 12;
+  string candidate_phone = 13;
+  string candidate_email = 14;
+}
+
+message InterviewListResponse {
+  repeated Interview interviews = 1;
+}
+
+message AIChatRequest {
+  int64 hr_id = 1;
+  string question = 2;
+}
+
+message AIChatResponse {
+  string answer = 1;
+}
+
+message AIChatMessage {
+  int64 id = 1;
+  int64 hr_id = 2;
+  string role = 3;
+  string content = 4;
+  string created_at = 5;
+}
+
+message AIChatHistoryResponse {
+  repeated AIChatMessage messages = 1;
+}

@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HR 招聘工作台</title>
+    <style>
+      :root {
+        --bg: #f3f5f9;
+        --side: #0f172a;
+        --side-2: #182235;
+        --panel: #fff;
+        --text: #101828;
+        --muted: #667085;
+        --line: #d9e0ea;
+        --primary: #155eef;
+        --success: #067647;
+        --warning: #b54708;
+        --danger: #b42318;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: var(--text);
+        background: var(--bg);
+        font-family: Inter, "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+      }
+      button, input, textarea, select { font: inherit; }
+      button { cursor: pointer; }
+      button:disabled { cursor: not-allowed; opacity: .55; }
+      .app { min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
+      .sidebar {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        padding: 20px 16px;
+        color: #e5e7eb;
+        background: var(--side);
+      }
+      .brand { display: flex; align-items: center; gap: 12px; padding: 6px 4px 18px; border-bottom: 1px solid rgba(255,255,255,.1); }
+      .logo { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 8px; color: #0f172a; background: #fff; font-weight: 900; }
+      .brand strong { display: block; font-size: 18px; color: #fff; }
+      .brand span { display: block; margin-top: 2px; color: #9ca3af; font-size: 12px; }
+      .nav { display: grid; gap: 6px; margin-top: 18px; }
+      .nav button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        height: 42px;
+        border: 0;
+        border-radius: 7px;
+        padding: 0 12px;
+        color: #cbd5e1;
+        background: transparent;
+        text-align: left;
+      }
+      .nav button.active, .nav button:hover { color: #fff; background: #1d4ed8; }
+      .account {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        bottom: 18px;
+        padding: 14px;
+        border: 1px solid rgba(255,255,255,.1);
+        border-radius: 8px;
+        background: var(--side-2);
+      }
+      .account strong { display: block; color: #fff; }
+      .account span { display: block; margin-top: 4px; color: #9ca3af; font-size: 12px; }
+      .account button { width: 100%; height: 34px; margin-top: 12px; border: 1px solid rgba(255,255,255,.16); border-radius: 6px; color: #fff; background: transparent; }
+      .main { min-width: 0; }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        min-height: 70px;
+        padding: 14px 28px;
+        border-bottom: 1px solid #e4e7ec;
+        background: rgba(243,245,249,.92);
+        backdrop-filter: blur(10px);
+      }
+      .topbar h1 { margin: 0; font-size: 24px; }
+      .topbar p { margin: 4px 0 0; color: var(--muted); }
+      .content { padding: 24px 28px 42px; }
+      .view { display: none; }
+      .view.active { display: block; }
+      .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+      .grid-2 { display: grid; grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); gap: 16px; }
+      .card, .panel {
+        border: 1px solid #e4e7ec;
+        border-radius: 8px;
+        background: var(--panel);
+      }
+      .metric { padding: 18px; }
+      .metric span { display: block; color: var(--muted); font-size: 13px; }
+      .metric strong { display: block; margin-top: 12px; font-size: 30px; }
+      .panel header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 18px 18px 0;
+      }
+      .panel h2 { margin: 0; font-size: 20px; }
+      .panel p { margin: 6px 0 0; color: var(--muted); line-height: 1.5; }
+      .panel-body { padding: 18px; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 38px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        padding: 0 14px;
+        font-weight: 800;
+        text-decoration: none;
+      }
+      .btn.primary { color: #fff; background: var(--primary); }
+      .btn.success { color: #fff; background: var(--success); }
+      .btn.warning { color: #fff; background: #b45f06; }
+      .btn.ghost { color: #344054; border-color: var(--line); background: #fff; }
+      .btn.danger { color: #fff; background: var(--danger); }
+      .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px; }
+      .field { margin-bottom: 12px; }
+      label { display: block; margin-bottom: 6px; color: #344054; font-size: 13px; font-weight: 700; }
+      input, textarea, select {
+        width: 100%;
+        min-height: 40px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 9px 11px;
+        background: #fff;
+        outline: none;
+      }
+      textarea { min-height: 92px; resize: vertical; }
+      input:focus, textarea:focus, select:focus { border-color: #84caff; box-shadow: 0 0 0 3px rgba(21,94,239,.12); }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 13px 10px; border-bottom: 1px solid #eef2f6; text-align: left; vertical-align: top; }
+      th { color: #475467; font-size: 12px; background: #f8fafc; }
+      .item {
+        display: grid;
+        gap: 8px;
+        padding: 14px;
+        border: 1px solid #e4e7ec;
+        border-radius: 8px;
+        background: #fff;
+      }
+      .list { display: grid; gap: 10px; }
+      .item-head { display: flex; justify-content: space-between; gap: 12px; }
+      .item h3 { margin: 0; font-size: 17px; }
+      .muted { color: var(--muted); }
+      .badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 800; background: #eef2ff; color: #3538cd; }
+      .badge.open, .badge.submitted, .badge.scheduled { background: #eff8ff; color: #175cd3; }
+      .badge.viewed, .badge.accepted { background: #ecfdf3; color: #067647; }
+      .badge.interview { background: #fff7ed; color: #b54708; }
+      .badge.closed, .badge.rejected, .badge.cancelled { background: #fef3f2; color: #b42318; }
+      .badge.done { background: #f2f4f7; color: #344054; }
+      .actions-row { display: flex; flex-wrap: wrap; gap: 8px; }
+      .empty { padding: 22px; border: 1px dashed #d0d5dd; border-radius: 8px; color: var(--muted); background: #fcfcfd; }
+      .modal {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: rgba(16,24,40,.5);
+      }
+      .hidden { display: none; }
+      .dialog { width: min(620px, 100%); border-radius: 10px; background: #fff; box-shadow: 0 20px 60px rgba(15,23,42,.2); }
+      .resume-dialog { width: min(980px, 100%); max-height: min(780px, calc(100vh - 40px)); overflow: auto; }
+      .dialog header { padding: 20px 22px 0; }
+      .dialog h3 { margin: 0; font-size: 22px; }
+      .dialog-body { padding: 18px 22px 22px; }
+      .resume-frame {
+        width: 100%;
+        height: min(680px, 72vh);
+        border: 1px solid #e4e7ec;
+        border-radius: 8px;
+        background: #f8fafc;
+      }
+      .toast {
+        position: fixed;
+        right: 24px;
+        bottom: 24px;
+        z-index: 40;
+        min-width: 240px;
+        padding: 14px 16px;
+        border-left: 4px solid var(--success);
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 12px 32px rgba(16,24,40,.14);
+      }
+      .toast.error { border-left-color: var(--danger); }
+      .ai-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: stretch; }
+      .ai-panel { min-height: calc(100vh - 142px); display: flex; flex-direction: column; }
+      .ai-panel .panel-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+      .ai-chat-window {
+        flex: 1;
+        min-height: 420px;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px;
+        border: 1px solid #e4e7ec;
+        border-radius: 8px;
+        background: #f8fafc;
+      }
+      .chat-row { display: flex; align-items: flex-start; gap: 10px; }
+      .chat-row.user { justify-content: flex-end; }
+      .chat-avatar {
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        color: #fff;
+        background: var(--side);
+        font-size: 12px;
+        font-weight: 900;
+      }
+      .chat-row.user .chat-avatar { order: 2; background: var(--primary); }
+      .chat-bubble {
+        max-width: min(760px, 76%);
+        padding: 12px 14px;
+        border: 1px solid #e4e7ec;
+        border-radius: 10px;
+        color: #1d2939;
+        background: #fff;
+        line-height: 1.65;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .chat-row.user .chat-bubble { color: #fff; border-color: #1d4ed8; background: #1d4ed8; }
+      .chat-time { margin-top: 6px; color: var(--muted); font-size: 12px; }
+      .chat-row.user .chat-time { color: rgba(255,255,255,.76); text-align: right; }
+      .ai-composer { margin-top: 14px; }
+      .ai-composer textarea { min-height: 70px; max-height: 150px; }
+      .typing-cursor::after {
+        content: "";
+        display: inline-block;
+        width: 7px;
+        height: 1em;
+        margin-left: 2px;
+        border-radius: 1px;
+        background: #344054;
+        vertical-align: -2px;
+        animation: blink .9s steps(2, start) infinite;
+      }
+      @keyframes blink { 50% { opacity: 0; } }
+      .message { padding: 14px; border-radius: 8px; background: #f8fafc; border: 1px solid #e4e7ec; }
+      .message.user { background: #eff6ff; border-color: #bfdbfe; }
+      @media (max-width: 1100px) {
+        .app { grid-template-columns: 1fr; }
+        .sidebar { position: static; height: auto; }
+        .account { position: static; margin-top: 18px; }
+        .grid-4, .grid-2, .ai-layout { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="logo">HR</div>
+          <div><strong>招聘工作台</strong><span>AI Agent Recruiting</span></div>
+        </div>
+        <nav class="nav">
+          <button id="navDashboard" class="active" onclick="switchView('dashboard')"><span>总览</span><span>01</span></button>
+          <button id="navJobs" onclick="switchView('jobs')"><span>岗位</span><span>02</span></button>
+          <button id="navApplications" onclick="switchView('applications')"><span>候选人</span><span>03</span></button>
+          <button id="navInterviews" onclick="switchView('interviews')"><span>面试</span><span>04</span></button>
+          <button id="navAI" onclick="switchView('ai')"><span>AI 助手</span><span>05</span></button>
+        </nav>
+        <div class="account">
+          <strong id="accountName">未登录</strong>
+          <span id="accountMeta">HR 工作台</span>
+          <button onclick="logout()">退出登录</button>
+        </div>
+      </aside>
+
+      <section class="main">
+        <header class="topbar">
+          <div><h1 id="pageTitle">招聘总览</h1><p id="pageSubtitle">查看岗位、投递和面试状态</p></div>
+          <div class="actions-row">
+            <button class="btn ghost" onclick="loadProfile()">刷新身份</button>
+            <button class="btn primary" onclick="refreshAll()">同步数据</button>
+          </div>
+        </header>
+
+        <div class="content">
+          <section id="dashboardView" class="view active">
+            <div class="grid-4">
+              <div class="card metric"><span>岗位总数</span><strong id="metricJobs">0</strong></div>
+              <div class="card metric"><span>投递总数</span><strong id="metricApplications">0</strong></div>
+              <div class="card metric"><span>进入面试</span><strong id="metricInterviewApps">0</strong></div>
+              <div class="card metric"><span>待确认面试</span><strong id="metricActiveInterviews">0</strong></div>
+            </div>
+            <div class="grid-2" style="margin-top:16px">
+              <div class="panel"><header><div><h2>近期候选人</h2><p>按投递时间排序</p></div><button class="btn ghost" onclick="switchView('applications')">查看全部</button></header><div class="panel-body"><div id="dashboardApplications" class="list"></div></div></div>
+              <div class="panel"><header><div><h2>面试日程</h2><p>只显示未结束的面试</p></div><button class="btn ghost" onclick="switchView('interviews')">进入面试</button></header><div class="panel-body"><div id="dashboardInterviews" class="list"></div></div></div>
+            </div>
+          </section>
+
+          <section id="jobsView" class="view">
+            <div class="grid-2">
+              <div class="panel">
+                <header><div><h2 id="jobFormTitle">发布岗位</h2><p>岗位会展示给候选人端。</p></div></header>
+                <div class="panel-body">
+                  <input id="jobId" type="hidden" />
+                  <div class="field"><label>岗位名称</label><input id="title" placeholder="例如：Go 后端开发实习生" /></div>
+                  <div class="field"><label>工作地点</label><input id="locationInput" placeholder="例如：武汉" /></div>
+                  <div class="field"><label>薪资范围</label><input id="salary" placeholder="例如：150/天" /></div>
+                  <div class="field"><label>岗位描述</label><textarea id="description" placeholder="岗位职责、团队方向"></textarea></div>
+                  <div class="field"><label>岗位要求</label><textarea id="requirements" placeholder="技能、学历、经验要求"></textarea></div>
+                  <div class="field"><label>岗位状态</label><select id="status"><option value="open">招聘中</option><option value="closed">已下架</option></select></div>
+                  <div class="actions-row"><button class="btn primary" onclick="saveJob()">保存岗位</button><button class="btn ghost" onclick="clearJobForm()">清空</button></div>
+                </div>
+              </div>
+              <div class="panel">
+                <header><div><h2>岗位列表</h2><p>管理你发布的岗位。</p></div><button class="btn ghost" onclick="loadJobs()">刷新</button></header>
+                <div class="panel-body"><div id="jobList" class="list"></div></div>
+              </div>
+            </div>
+          </section>
+
+          <section id="applicationsView" class="view">
+            <div class="panel">
+              <header><div><h2>候选人看板</h2><p>筛选、查看简历并推进投递状态。</p></div><button class="btn ghost" onclick="loadApplications()">刷新</button></header>
+              <div class="panel-body">
+                <div class="toolbar">
+                  <div style="flex:1;min-width:260px"><label>关键词</label><input id="filterKeyword" placeholder="姓名、技能、学校、岗位" oninput="debouncedLoadApplications()" /></div>
+                  <div style="width:170px"><label>投递状态</label><select id="filterStatus" onchange="loadApplications()"><option value="">全部状态</option><option value="submitted">已投递</option><option value="viewed">已查看</option><option value="interview">进入面试</option><option value="rejected">不合适</option></select></div>
+                  <div style="width:170px"><label>学历</label><select id="filterEducation" onchange="loadApplications()"><option value="">全部学历</option><option>专科</option><option>本科</option><option>硕士</option><option>博士</option></select></div>
+                  <button class="btn ghost" onclick="clearApplicationFilters()">清空筛选</button>
+                </div>
+                <div style="overflow:auto"><table><thead><tr><th>候选人</th><th>岗位</th><th>资料</th><th>状态</th><th>操作</th></tr></thead><tbody id="applicationTable"></tbody></table></div>
+              </div>
+            </div>
+          </section>
+
+          <section id="interviewsView" class="view">
+            <div class="panel">
+              <header><div><h2>面试安排</h2><p>取消、拒绝或完成后的面试只允许查看。</p></div><button class="btn ghost" onclick="loadInterviews()">刷新</button></header>
+              <div class="panel-body"><div id="interviewList" class="list"></div></div>
+            </div>
+          </section>
+
+          <section id="aiView" class="view">
+            <div class="ai-layout">
+              <div class="panel ai-panel">
+                <header><div><h2>AI 招聘助手</h2><p>基于岗位、投递、候选人和面试真实数据回答。</p></div><button class="btn ghost" onclick="loadAIHistory()">刷新对话</button></header>
+                <div class="panel-body">
+                  <div id="aiChat" class="ai-chat-window">
+                    <div class="empty">开始向 AI 提问，它会像聊天一样显示在这里。</div>
+                  </div>
+                  <div class="ai-composer">
+                    <textarea id="aiQuestion" placeholder="输入你的问题，例如：帮我找出 Go 技能相关、已经进入面试的候选人"></textarea>
+                    <div class="actions-row" style="margin-top:10px"><button id="aiSendBtn" class="btn primary" onclick="sendAIQuestion()">发送问题</button><button class="btn ghost" onclick="clearAIInput()">清空输入</button></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <div id="interviewModal" class="modal hidden" onclick="closeInterviewModal(event)">
+      <section class="dialog" onclick="event.stopPropagation()">
+        <header><h3>安排面试</h3><p id="interviewCandidateText" class="muted"></p></header>
+        <div class="dialog-body">
+          <input id="interviewApplicationId" type="hidden" />
+          <div class="field"><label>面试时间</label><input id="interviewTime" type="datetime-local" /></div>
+          <div class="field"><label>面试方式</label><select id="interviewMode" onchange="syncInterviewLocationPlaceholder()"><option value="online">线上</option><option value="offline">线下</option></select></div>
+          <div class="field"><label>会议链接或地点</label><input id="interviewLocation" /></div>
+          <div class="field"><label>备注</label><textarea id="interviewNote" placeholder="面试官、准备事项、联系人"></textarea></div>
+          <div class="actions-row"><button class="btn primary" onclick="createInterview()">保存安排</button><button class="btn ghost" onclick="closeInterviewModal()">取消</button></div>
+        </div>
+      </section>
+    </div>
+    <div id="resumeModal" class="modal hidden" onclick="closeResumeModal(event)">
+      <section class="dialog resume-dialog" onclick="event.stopPropagation()">
+        <header>
+          <h3 id="resumePreviewTitle">简历预览</h3>
+          <p id="resumePreviewMeta" class="muted"></p>
+        </header>
+        <div class="dialog-body">
+          <div id="resumePreviewBody"></div>
+          <div class="actions-row" style="margin-top:14px">
+            <a id="resumeOpenLink" class="btn primary" target="_blank" rel="noopener">新窗口打开</a>
+            <button class="btn ghost" onclick="closeResumeModal()">关闭</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div id="toast" class="toast hidden"></div>
+
+    <script>
+      const apiBase = "http://127.0.0.1:8080/api";
+      const state = { user: null, jobs: [], applications: [], interviews: [], timer: null, aiTypingTimer: null, resumePreviewBlobUrl: "" };
+      const navMap = { dashboard: navDashboard, jobs: navJobs, applications: navApplications, interviews: navInterviews, ai: navAI };
+      const titleMap = {
+        dashboard: ["招聘总览", "查看岗位、投递和面试状态"],
+        jobs: ["岗位管理", "发布和维护招聘岗位"],
+        applications: ["候选人看板", "处理候选人投递记录"],
+        interviews: ["面试安排", "管理候选人的面试进度"],
+        ai: ["AI 招聘助手", "用自然语言查询招聘数据"],
+      };
+
+      function cleanToken(value) {
+        return (value || "")
+          .trim()
+          .replace(/^"|"$/g, "")
+          .replace(/^Bearer\s+/i, "")
+          .trim();
+      }
+      function token() {
+        return cleanToken(
+          sessionStorage.getItem("hr_token") ||
+          ""
+        );
+      }
+      function acceptLoginTokenFromURL() {
+        const params = new URLSearchParams(location.search);
+        const loginToken = cleanToken(params.get("token"));
+        if (!loginToken) return;
+        sessionStorage.setItem("hr_token", loginToken);
+        history.replaceState(null, "", location.pathname);
+      }
+      function authHeaders() {
+        const currentToken = token();
+        if (!currentToken) {
+          notify("登录状态已失效，请重新登录。", "error");
+          return {};
+        }
+        return { Authorization: `Bearer ${currentToken}` };
+      }
+      function escapeHtml(text) { return String(text ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
+      function notify(message, type = "") {
+        toast.textContent = message;
+        toast.className = `toast ${type}`;
+        setTimeout(() => toast.classList.add("hidden"), 2600);
+      }
+      function isProtectedUrl(url) {
+        return url.includes("/api/hr/") || url.includes("/api/auth/profile");
+      }
+      function redirectToLoginSoon() {
+        window.clearTimeout(state.loginTimer);
+        state.loginTimer = window.setTimeout(() => { location.href = "/login"; }, 900);
+      }
+      async function requestJson(url, options = {}) {
+        try {
+          const headers = options.headers || {};
+          if (isProtectedUrl(url) && !headers.Authorization) {
+            redirectToLoginSoon();
+            return { error: "登录状态已失效，请重新登录。", status: 401 };
+          }
+          const res = await fetch(url, options);
+          const text = await res.text();
+          const data = text ? JSON.parse(text) : {};
+          if (!res.ok) {
+            if (isProtectedUrl(url) && (res.status === 401 || res.status === 403)) redirectToLoginSoon();
+            return { error: data.error || `请求失败：HTTP ${res.status}`, status: res.status };
+          }
+          return data;
+        } catch (err) {
+          return { error: `请求异常：${err.message}` };
+        }
+      }
+      function logout() {
+        sessionStorage.removeItem("hr_token");
+        location.href = "/login";
+      }
+      function switchView(name) {
+        document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+        document.getElementById(`${name}View`).classList.add("active");
+        Object.values(navMap).forEach(btn => btn.classList.remove("active"));
+        navMap[name].classList.add("active");
+        [pageTitle.textContent, pageSubtitle.textContent] = titleMap[name];
+        if (name === "jobs") loadJobs();
+        if (name === "applications") loadApplications();
+        if (name === "interviews") loadInterviews();
+        if (name === "ai") loadAIHistory();
+      }
+      async function loadProfile() {
+        if (!token()) { location.href = "/login"; return false; }
+        const data = await requestJson(`${apiBase}/auth/profile`, { headers: authHeaders() });
+        const user = data.user || data;
+        if (data.error) {
+          if (data.status === 401 || data.status === 403) logout();
+          else notify(data.error, "error");
+          return false;
+        }
+        if (user.role !== "hr") {
+          sessionStorage.removeItem("hr_token");
+          location.href = "/login";
+          return false;
+        }
+        sessionStorage.setItem("hr_token", token());
+        state.user = user;
+        accountName.textContent = user.username || "HR";
+        accountMeta.textContent = `HR · ID ${user.id}`;
+        return true;
+      }
+      async function refreshAll() {
+        await Promise.all([loadJobs(), loadApplications(), loadInterviews(), loadAIHistory()]);
+        renderDashboard();
+      }
+      async function saveJob() {
+        const titleEl = document.getElementById("title");
+        const locationEl = document.getElementById("locationInput");
+        const salaryEl = document.getElementById("salary");
+        const descriptionEl = document.getElementById("description");
+        const requirementsEl = document.getElementById("requirements");
+        const statusEl = document.getElementById("status");
+        const payload = {
+          title: titleEl.value.trim(),
+          location: locationEl.value.trim(),
+          salary: salaryEl.value.trim(),
+          description: descriptionEl.value.trim(),
+          requirements: requirementsEl.value.trim(),
+          status: statusEl.value,
+        };
+        if (!payload.title) return notify("请填写岗位名称", "error");
+        if (!payload.description) return notify("请填写岗位描述", "error");
+        if (!payload.requirements) return notify("请填写岗位要求", "error");
+        const id = jobId.value;
+        const data = await requestJson(id ? `${apiBase}/hr/jobs/${id}` : `${apiBase}/hr/jobs`, {
+          method: id ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders() },
+          body: JSON.stringify(payload),
+        });
+        if (data.error) return notify(data.error, "error");
+        notify("岗位已保存");
+        clearJobForm();
+        loadJobs();
+      }
+      async function loadJobs() {
+        const data = await requestJson(`${apiBase}/hr/jobs`, { headers: authHeaders() });
+        if (data.error) { jobList.innerHTML = `<div class="empty">${escapeHtml(data.error)}</div>`; return; }
+        state.jobs = data.jobs || [];
+        jobList.innerHTML = state.jobs.length ? state.jobs.map(job => `
+          <article class="item">
+            <div class="item-head"><h3>${escapeHtml(job.title)}</h3><span class="badge ${job.status}">${job.status === "open" ? "招聘中" : "已下架"}</span></div>
+            <div class="muted">${escapeHtml(job.location || "未填写地点")} · ${escapeHtml(job.salary || "薪资面议")}</div>
+            <div>${escapeHtml(job.description || "暂无描述")}</div>
+            <div class="actions-row">
+              <button class="btn ghost" onclick='editJob(${JSON.stringify(job)})'>编辑</button>
+              ${job.status === "open" ? `<button class="btn danger" onclick="closeJob(${job.id})">下架</button>` : ""}
+            </div>
+          </article>`).join("") : `<div class="empty">暂无岗位，先发布一个岗位。</div>`;
+        renderDashboard();
+      }
+      function editJob(job) {
+        document.getElementById("jobId").value = job.id;
+        document.getElementById("title").value = job.title || "";
+        document.getElementById("locationInput").value = job.location || "";
+        document.getElementById("salary").value = job.salary || "";
+        document.getElementById("description").value = job.description || "";
+        document.getElementById("requirements").value = job.requirements || "";
+        document.getElementById("status").value = job.status || "open";
+        jobFormTitle.textContent = "编辑岗位";
+      }
+      function clearJobForm() {
+        document.getElementById("jobId").value = "";
+        document.getElementById("title").value = "";
+        document.getElementById("locationInput").value = "";
+        document.getElementById("salary").value = "";
+        document.getElementById("description").value = "";
+        document.getElementById("requirements").value = "";
+        document.getElementById("status").value = "open";
+        jobFormTitle.textContent = "发布岗位";
+      }
+      async function closeJob(id) {
+        const data = await requestJson(`${apiBase}/hr/jobs/${id}`, { method: "DELETE", headers: authHeaders() });
+        if (data.error) return notify(data.error, "error");
+        notify("岗位已下架");
+        loadJobs();
+      }
+      function debouncedLoadApplications() {
+        clearTimeout(state.timer);
+        state.timer = setTimeout(loadApplications, 350);
+      }
+      async function loadApplications() {
+        const params = new URLSearchParams();
+        if (filterKeyword.value.trim()) params.set("keyword", filterKeyword.value.trim());
+        if (filterStatus.value) params.set("status", filterStatus.value);
+        if (filterEducation.value) params.set("education", filterEducation.value);
+        const data = await requestJson(`${apiBase}/hr/applications?${params}`, { headers: authHeaders() });
+        if (data.error) { applicationTable.innerHTML = `<tr><td colspan="5">${escapeHtml(data.error)}</td></tr>`; return; }
+        state.applications = data.applications || [];
+        applicationTable.innerHTML = state.applications.length ? state.applications.map(app => {
+          const canMarkViewed = app.status === "submitted";
+          const canArrangeInterview = app.status === "submitted" || app.status === "viewed";
+          const canReject = app.status !== "rejected";
+          return `
+          <tr>
+            <td><strong>${escapeHtml(app.real_name || app.candidate_username || "候选人")}</strong><div class="muted">${escapeHtml(app.phone || "-")} · ${escapeHtml(app.email || "-")}</div></td>
+            <td>${escapeHtml(app.job_title || "-")}<div class="muted">${escapeHtml(app.job_location || "")} ${escapeHtml(app.job_salary || "")}</div></td>
+            <td>${escapeHtml(app.school || "-")} · ${escapeHtml(app.education || "-")}<div class="muted">技能：${escapeHtml(app.skills || "-")}</div></td>
+            <td><span class="badge ${app.status}">${statusText(app.status)}</span></td>
+            <td><div class="actions-row">
+              <button class="btn ghost" onclick="previewResume(${app.id})">预览简历</button>
+              ${canMarkViewed ? `<button class="btn ghost" onclick="updateApplicationStatus(${app.id}, 'viewed')">标记已查看</button>` : `<button class="btn ghost" disabled>已查看</button>`}
+              ${canArrangeInterview ? `<button class="btn warning" onclick="openInterviewModal(${app.id}, '${escapeHtml(app.real_name || app.candidate_username || "候选人")}')">安排面试</button>` : `<button class="btn warning" disabled>安排面试</button>`}
+              ${canReject ? `<button class="btn ghost" onclick="updateApplicationStatus(${app.id}, 'rejected')">不合适</button>` : `<button class="btn ghost" disabled>已结束</button>`}
+            </div></td>
+          </tr>`;
+        }).join("") : `<tr><td colspan="5">暂无投递记录。</td></tr>`;
+        renderDashboard();
+      }
+      function clearApplicationFilters() { filterKeyword.value = ""; filterStatus.value = ""; filterEducation.value = ""; loadApplications(); }
+      async function updateApplicationStatus(id, status) {
+        const data = await requestJson(`${apiBase}/hr/applications/${id}/status`, {
+          method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ status }),
+        });
+        if (data.error) return notify(data.error, "error");
+        notify("投递状态已更新");
+        loadApplications();
+      }
+      async function previewResume(id) {
+        const data = await requestJson(`${apiBase}/hr/applications/${id}/resume-url`, { headers: authHeaders() });
+        if (data.error) return notify(data.error, "error");
+        resumePreviewTitle.textContent = data.file_name || "简历预览";
+        resumePreviewMeta.textContent = `临时预览链接有效 ${Math.floor((data.expires_in || 600) / 60)} 分钟`;
+        resumeOpenLink.href = data.download_url;
+
+        const fileName = String(data.file_name || "").toLowerCase();
+        if (fileName.endsWith(".pdf")) {
+          resumePreviewBody.innerHTML = `<iframe class="resume-frame" src="${data.download_url}"></iframe>`;
+        } else {
+          resumePreviewBody.innerHTML = `
+            <div class="empty">
+              当前简历是 Word 文档，浏览器通常不能直接嵌入预览。请点击“新窗口打开”查看或下载。
+            </div>`;
+        }
+        resumeModal.classList.remove("hidden");
+      }
+      function closeResumeModal(event) {
+        if (event && event.target !== resumeModal) return;
+        resumeModal.classList.add("hidden");
+        resumePreviewBody.innerHTML = "";
+      }
+      function openInterviewModal(applicationId, candidateName) {
+        interviewApplicationId.value = applicationId;
+        interviewCandidateText.textContent = candidateName;
+        interviewTime.value = defaultInterviewTime();
+        interviewMode.value = "online";
+        interviewLocation.value = "";
+        interviewNote.value = "";
+        syncInterviewLocationPlaceholder();
+        interviewModal.classList.remove("hidden");
+      }
+      function closeInterviewModal(event) {
+        if (event && event.target !== interviewModal) return;
+        interviewModal.classList.add("hidden");
+      }
+      function syncInterviewLocationPlaceholder() {
+        interviewLocation.placeholder = interviewMode.value === "online" ? "线上会议链接" : "公司会议室地址";
+      }
+      function defaultInterviewTime() {
+        const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        d.setMinutes(0, 0, 0);
+        return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}T${String(d.getHours()).padStart(2,"0")}:00`;
+      }
+      async function createInterview() {
+        if (!interviewTime.value) return notify("请选择面试时间", "error");
+        const data = await requestJson(`${apiBase}/hr/interviews`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders() },
+          body: JSON.stringify({
+            application_id: Number(interviewApplicationId.value),
+            interview_time: interviewTime.value.replace("T", " "),
+            mode: interviewMode.value,
+            location: interviewLocation.value.trim(),
+            note: interviewNote.value.trim(),
+          }),
+        });
+        if (data.error) return notify(data.error, "error");
+        closeInterviewModal();
+        notify("面试已安排");
+        await Promise.all([loadApplications(), loadInterviews()]);
+      }
+      async function loadInterviews() {
+        const data = await requestJson(`${apiBase}/hr/interviews`, { headers: authHeaders() });
+        if (data.error) { interviewList.innerHTML = `<div class="empty">${escapeHtml(data.error)}</div>`; return; }
+        state.interviews = data.interviews || [];
+        interviewList.innerHTML = state.interviews.length ? state.interviews.map(item => {
+          const closed = isInterviewClosed(item.status);
+          return `<article class="item">
+            <div class="item-head"><h3>${escapeHtml(item.candidate_name || "候选人")} · ${escapeHtml(item.job_title || "岗位")}</h3><span class="badge ${item.status}">${interviewStatusText(item.status)}</span></div>
+            <div class="muted">${formatTime(item.interview_time)} · ${item.mode === "online" ? "线上" : "线下"} · ${escapeHtml(item.location || "未填写地点")}</div>
+            <div>${escapeHtml(item.note || "无备注")}</div>
+            <div class="actions-row">
+              ${closed ? `<span class="muted">该面试已结束，只能查看信息。</span>` : `<button class="btn success" onclick="updateInterviewStatus(${item.id}, 'done')">完成</button><button class="btn ghost" onclick="updateInterviewStatus(${item.id}, 'cancelled')">取消</button>`}
+            </div>
+          </article>`;
+        }).join("") : `<div class="empty">暂无面试安排。</div>`;
+        renderDashboard();
+      }
+      async function updateInterviewStatus(id, status) {
+        const data = await requestJson(`${apiBase}/hr/interviews/${id}/status`, {
+          method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ status }),
+        });
+        if (data.error) return notify(data.error, "error");
+        notify("面试状态已更新");
+        loadInterviews();
+      }
+      async function sendAIQuestion() {
+        const question = aiQuestion.value.trim();
+        if (!question) return notify("请输入问题", "error");
+        if (aiSendBtn.disabled) return;
+        stopAITyping();
+        aiQuestion.value = "";
+        aiSendBtn.disabled = true;
+        appendChatMessage("user", question, "刚刚");
+        const assistantBubble = appendChatMessage("assistant", "AI 正在分析招聘数据...", "刚刚", true);
+        const data = await requestJson(`${apiBase}/hr/ai/chat`, {
+          method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ question }),
+        });
+        if (data.error) {
+          assistantBubble.classList.remove("typing-cursor");
+          assistantBubble.textContent = data.error;
+          aiSendBtn.disabled = false;
+          return notify(data.error, "error");
+        }
+        await typeText(assistantBubble, data.answer || "无回答");
+        aiSendBtn.disabled = false;
+        loadAIHistory({ updateChat: false });
+      }
+      function clearAIInput() {
+        aiQuestion.value = "";
+        aiQuestion.focus();
+      }
+      function appendChatMessage(role, content, time = "", typing = false) {
+        const empty = aiChat.querySelector(".empty");
+        if (empty) aiChat.innerHTML = "";
+        const row = document.createElement("div");
+        row.className = `chat-row ${role === "user" ? "user" : "assistant"}`;
+        const avatar = document.createElement("div");
+        avatar.className = "chat-avatar";
+        avatar.textContent = role === "user" ? "HR" : "AI";
+        const bubble = document.createElement("div");
+        bubble.className = "chat-bubble";
+        const body = document.createElement("div");
+        body.textContent = content;
+        if (typing) body.classList.add("typing-cursor");
+        const meta = document.createElement("div");
+        meta.className = "chat-time";
+        meta.textContent = time || "";
+        bubble.append(body, meta);
+        row.append(avatar, bubble);
+        aiChat.appendChild(row);
+        scrollAIToBottom();
+        return body;
+      }
+      function renderAIChat(messages) {
+        const ordered = messages.slice();
+        aiChat.innerHTML = ordered.length ? "" : `<div class="empty">暂无对话。输入问题后，AI 会基于招聘数据回答。</div>`;
+        ordered.forEach(m => appendChatMessage(m.role === "user" ? "user" : "assistant", m.content || "", m.created_at || ""));
+      }
+      function scrollAIToBottom() {
+        aiChat.scrollTop = aiChat.scrollHeight;
+      }
+      function stopAITyping() {
+        if (state.aiTypingTimer) {
+          clearInterval(state.aiTypingTimer);
+          state.aiTypingTimer = null;
+        }
+      }
+      function typeText(element, text) {
+        stopAITyping();
+        element.textContent = "";
+        element.classList.add("typing-cursor");
+        return new Promise(resolve => {
+          let index = 0;
+          state.aiTypingTimer = setInterval(() => {
+            element.textContent += text.slice(index, index + 2);
+            index += 2;
+            scrollAIToBottom();
+            if (index >= text.length) {
+              stopAITyping();
+              element.classList.remove("typing-cursor");
+              resolve();
+            }
+          }, 18);
+        });
+      }
+      async function loadAIHistory(options = {}) {
+        const { updateChat = true } = options;
+        const data = await requestJson(`${apiBase}/hr/ai/history`, { headers: authHeaders() });
+        const messages = data.messages || [];
+        if (updateChat) renderAIChat(messages);
+      }
+      function renderDashboard() {
+        metricJobs.textContent = state.jobs.length;
+        metricApplications.textContent = state.applications.length;
+        metricInterviewApps.textContent = state.applications.filter(a => a.status === "interview").length;
+        metricActiveInterviews.textContent = state.interviews.filter(i => !isInterviewClosed(i.status)).length;
+        dashboardApplications.innerHTML = state.applications.slice(0, 5).map(a => `<div class="item"><div class="item-head"><h3>${escapeHtml(a.real_name || a.candidate_username || "候选人")}</h3><span class="badge ${a.status}">${statusText(a.status)}</span></div><div class="muted">${escapeHtml(a.job_title || "")} · ${escapeHtml(a.education || "")}</div></div>`).join("") || `<div class="empty">暂无投递。</div>`;
+        dashboardInterviews.innerHTML = state.interviews.filter(i => !isInterviewClosed(i.status)).slice(0, 5).map(i => `<div class="item"><div class="item-head"><h3>${escapeHtml(i.candidate_name || "候选人")}</h3><span class="badge ${i.status}">${interviewStatusText(i.status)}</span></div><div class="muted">${escapeHtml(i.job_title || "")} · ${formatTime(i.interview_time)}</div></div>`).join("") || `<div class="empty">暂无待处理面试。</div>`;
+      }
+      function isInterviewClosed(status) { return ["done", "cancelled", "rejected"].includes(status); }
+      function statusText(status) { return ({ submitted: "已投递", viewed: "已查看", interview: "进入面试", rejected: "不合适" })[status] || status; }
+      function interviewStatusText(status) { return ({ scheduled: "待候选人确认", accepted: "候选人已接受", rejected: "候选人已拒绝", done: "已完成", cancelled: "已取消" })[status] || status; }
+      function formatTime(value) { return value ? String(value).replace("T", " ").slice(0, 16) : "-"; }
+
+      // 覆盖旧的预览逻辑：HR 端也通过后端代理流读取，避免 OSS 直链触发下载而不是预览。
+      async function previewResume(id) {
+        const response = await fetch(`${apiBase}/hr/applications/${id}/resume-preview`, { headers: authHeaders() });
+        if (!response.ok) {
+          let message = `预览失败：HTTP ${response.status}`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.error) message = errData.error;
+          } catch (_) {}
+          return notify(message, "error");
+        }
+
+        const blob = await response.blob();
+        const contentType = (response.headers.get("content-type") || "").toLowerCase();
+        const disposition = response.headers.get("content-disposition") || "";
+        const match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+        const fileName = match ? decodeURIComponent(match[1]) : "简历文件";
+
+        if (state.resumePreviewBlobUrl) {
+          URL.revokeObjectURL(state.resumePreviewBlobUrl);
+        }
+        state.resumePreviewBlobUrl = URL.createObjectURL(blob);
+
+        resumePreviewTitle.textContent = fileName;
+
+        resumeOpenLink.href = state.resumePreviewBlobUrl;
+
+        if (contentType.includes("pdf")) {
+          resumePreviewBody.innerHTML = `<iframe class="resume-frame" src="${state.resumePreviewBlobUrl}#toolbar=1"></iframe>`;
+        } else {
+          resumePreviewBody.innerHTML = `
+            <div class="empty">
+              当前简历是非 PDF 文档（${escapeHtml(contentType || "unknown")}），浏览器通常不能直接内嵌预览。请点击“新窗口打开”查看或下载。
+            </div>`;
+        }
+        resumeModal.classList.remove("hidden");
+      }
+
+      function closeResumeModal(event) {
+        if (event && event.target !== resumeModal) return;
+        resumeModal.classList.add("hidden");
+        resumePreviewBody.innerHTML = "";
+        if (state.resumePreviewBlobUrl) {
+          URL.revokeObjectURL(state.resumePreviewBlobUrl);
+          state.resumePreviewBlobUrl = "";
+        }
+      }
+
+      (async function init() {
+        acceptLoginTokenFromURL();
+        aiQuestion.addEventListener("keydown", event => {
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            sendAIQuestion();
+          }
+        });
+        const ok = await loadProfile();
+        if (ok) refreshAll();
+      })();
+    </script>
+  </body>
+</html>

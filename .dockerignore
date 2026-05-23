@@ -1,0 +1,12 @@
+.git
+.gitignore
+**/.git
+**/.env
+**/.env.*
+!**/.env.example
+**/bin
+**/tmp
+**/dist
+**/node_modules
+**/.DS_Store
+**/Thumbs.db
