@@ -16,6 +16,10 @@
         --primary-dark: #934c04;
         --success: #067647;
         --danger: #b42318;
+        --radius-sm: 6px;
+        --radius-md: 10px;
+        --radius-lg: 14px;
+        --shadow-sm: 0 6px 20px rgba(16, 24, 40, .08);
       }
       * { box-sizing: border-box; }
       body {
@@ -91,8 +95,9 @@
       .layout { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 16px; }
       .panel, .card {
         border: 1px solid #e4e0da;
-        border-radius: 8px;
+        border-radius: var(--radius-md);
         background: var(--panel);
+        box-shadow: var(--shadow-sm);
       }
       .panel header {
         display: flex;
@@ -107,12 +112,31 @@
       .hero {
         min-height: 180px;
         padding: 24px;
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         color: #fff;
         background: linear-gradient(120deg, #7c2d12, #b45f06 58%, #175cd3);
       }
       .hero h2 { margin: 0; font-size: 30px; }
       .hero p { max-width: 720px; margin: 10px 0 0; color: #ffedd5; line-height: 1.7; }
+      .home-metrics {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 14px;
+      }
+      .metric {
+        padding: 16px;
+      }
+      .metric span {
+        display: block;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .metric strong {
+        display: block;
+        margin-top: 10px;
+        font-size: 26px;
+      }
       .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 14px; }
       .btn {
         display: inline-flex;
@@ -120,7 +144,7 @@
         justify-content: center;
         min-height: 38px;
         border: 1px solid transparent;
-        border-radius: 6px;
+        border-radius: var(--radius-sm);
         padding: 0 14px;
         font-weight: 800;
         text-decoration: none;
@@ -149,7 +173,7 @@
         gap: 8px;
         padding: 15px;
         border: 1px solid #e4e0da;
-        border-radius: 8px;
+        border-radius: var(--radius-md);
         background: #fff;
       }
       .item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -232,6 +256,7 @@
         .sidebar { position: static; height: auto; }
         .account { position: static; margin-top: 18px; }
         .job-grid { grid-template-columns: 1fr; }
+        .home-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
     </style>
   </head>
@@ -259,12 +284,18 @@
       <section class="main">
         <header class="topbar">
           <div><h1 id="pageTitle">求职首页</h1><p id="pageSubtitle">浏览岗位、维护资料并跟进投递。</p></div>
-          <div class="actions-row"><button class="btn ghost" onclick="loadProfileAuth()">刷新身份</button><button class="btn primary" onclick="refreshAll()">同步数据</button></div>
+          <div class="actions-row"><button id="refreshProfileBtn" class="btn ghost" onclick="loadProfileAuth()">刷新身份</button><button id="refreshAllBtn" class="btn primary" onclick="refreshAll()">同步数据</button></div>
         </header>
 
         <div class="content">
           <section id="homeView" class="view active">
             <div class="hero"><h2 id="welcomeTitle">欢迎回来</h2><p>先完善个人资料和简历，再投递公开岗位。HR 安排面试后，你可以在面试邀请中选择接收或拒绝，状态会同步到 HR 工作台。</p></div>
+            <div class="home-metrics">
+              <div class="card metric"><span>开放岗位</span><strong id="metricOpenJobs">0</strong></div>
+              <div class="card metric"><span>我的投递</span><strong id="metricApplications">0</strong></div>
+              <div class="card metric"><span>待处理面试</span><strong id="metricPendingInterviews">0</strong></div>
+              <div class="card metric"><span>资料完整度</span><strong id="metricProfileCompleteness">0%</strong></div>
+            </div>
             <div class="layout" style="margin-top:16px">
               <div class="panel"><header><div><h2>推荐岗位</h2><p>当前招聘中的岗位</p></div><button class="btn ghost" onclick="switchView('jobs')">查看全部</button></header><div class="panel-body"><div id="homeJobs" class="job-grid"></div></div></div>
               <div class="panel"><header><div><h2>待处理面试</h2><p>需要你确认的邀请</p></div></header><div class="panel-body"><div id="homeInterviews" class="list"></div></div></div>
@@ -364,7 +395,7 @@
 
     <script>
       const apiBase = "http://127.0.0.1:8080/api";
-      const state = { user: null, jobs: [], selectedJob: null, resume: null, applications: [], interviews: [], resumePreviewBlobUrl: "" };
+      const state = { user: null, jobs: [], selectedJob: null, resume: null, applications: [], interviews: [], summary: null, resumePreviewBlobUrl: "" };
       const navMap = { home: navHome, jobs: navJobs, profile: navProfile, applications: navApplications, interviews: navInterviews };
       const titleMap = {
         home: ["求职首页", "浏览岗位、维护资料并跟进投递。"],
@@ -402,7 +433,23 @@
         return { Authorization: `Bearer ${currentToken}` };
       }
       function escapeHtml(text) { return String(text ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
-      function notify(message, type = "") { toast.textContent = message; toast.className = `toast ${type}`; setTimeout(() => toast.classList.add("hidden"), 2600); }
+      function notify(message, type = "") {
+        const prefix = type === "error" ? "失败：" : type === "success" ? "成功：" : "";
+        toast.textContent = `${prefix}${message}`;
+        toast.className = `toast ${type}`;
+        setTimeout(() => toast.classList.add("hidden"), type === "error" ? 3200 : 2200);
+      }
+      function setButtonLoading(btn, loading, loadingText) {
+        if (!btn) return;
+        if (loading) {
+          btn.dataset.oldText = btn.textContent;
+          btn.textContent = loadingText;
+          btn.disabled = true;
+          return;
+        }
+        btn.textContent = btn.dataset.oldText || btn.textContent;
+        btn.disabled = false;
+      }
       function isProtectedUrl(url) {
         return url.includes("/api/candidate/") || url.includes("/api/auth/profile");
       }
@@ -412,6 +459,7 @@
       }
       function setGuestMode() {
         state.user = null;
+        state.summary = null;
         accountName.textContent = "游客模式";
         accountMeta.textContent = "可浏览公开岗位";
         accountAction.textContent = "登录 / 注册";
@@ -489,12 +537,20 @@
         return true;
       }
       async function refreshAll() {
+        setButtonLoading(refreshAllBtn, true, "同步中...");
         await loadJobs();
         if (token()) {
-          await Promise.all([loadCandidateProfile(), loadResume(), loadApplications(), loadInterviews()]);
+          await Promise.all([loadSummary(), loadCandidateProfile(), loadResume(), loadApplications(), loadInterviews()]);
         } else {
           setGuestMode();
         }
+        setButtonLoading(refreshAllBtn, false);
+        renderHome();
+      }
+      async function loadSummary() {
+        const data = await requestJson(`${apiBase}/candidate/summary`, { headers: authHeaders() });
+        if (data.error) return;
+        state.summary = data.metrics || null;
         renderHome();
       }
       async function loadJobs() {
@@ -651,6 +707,12 @@
         loadInterviews();
       }
       function renderHome() {
+        const metrics = state.summary || {};
+        if (metricOpenJobs) metricOpenJobs.textContent = String(metrics.open_jobs ?? state.jobs.length);
+        if (metricApplications) metricApplications.textContent = String(metrics.applications_total ?? state.applications.length);
+        if (metricPendingInterviews) metricPendingInterviews.textContent = String(metrics.interviews_pending ?? state.interviews.filter(item => item.status === "scheduled").length);
+        if (metricProfileCompleteness) metricProfileCompleteness.textContent = `${metrics.profile_completeness ?? 0}%`;
+
         if (homeInterviews) {
           if (!token()) {
             homeInterviews.innerHTML = `<div class="empty">登录候选人账号后，可以在这里查看和处理面试邀请。</div>`;

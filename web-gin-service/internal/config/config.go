@@ -1,4 +1,4 @@
-package config
+﻿package config
 
 import (
 	"bufio"
@@ -6,18 +6,17 @@ import (
 	"strings"
 )
 
+// Config 是 web-gin-service 启动所需配置。
 type Config struct {
-	// Web HTTP 服务监听地址，例如 :8080。
+	// ServerAddr 是 Web HTTP 服务监听地址，例如 :8080。
 	ServerAddr string
-
-	// Logic gRPC 服务地址，Web 会通过它调用真正的业务服务。
+	// LogicGRPCAddr 是 Logic gRPC 服务地址，Web 通过它调用核心业务。
 	LogicGRPCAddr string
-
-	// JWTSecret 仍然放在 Web，因为 JWT 是 Web 发给浏览器的登录凭证。
+	// JWTSecret 用于签发和校验登录 Token。
 	JWTSecret string
 }
 
-// Load 读取 .env 和系统环境变量，组装 Web 服务启动配置。
+// Load 读取 .env 与系统环境变量，组装 Web 服务配置。
 func Load() Config {
 	loadDotEnv(".env")
 
@@ -28,7 +27,7 @@ func Load() Config {
 	}
 }
 
-// getEnv 优先读取环境变量，没配置时使用默认值。
+// getEnv 优先读取环境变量，否则使用默认值。
 func getEnv(key, fallback string) string {
 	value := os.Getenv(key)
 	if value == "" {
@@ -37,7 +36,7 @@ func getEnv(key, fallback string) string {
 	return value
 }
 
-// loadDotEnv 读取简单的 KEY=VALUE 格式配置文件，避免每次手动设置环境变量。
+// loadDotEnv 读取简单 KEY=VALUE 文件，便于本地开发。
 func loadDotEnv(path string) {
 	file, err := os.Open(path)
 	if err != nil {

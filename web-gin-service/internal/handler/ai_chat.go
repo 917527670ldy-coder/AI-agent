@@ -1,4 +1,4 @@
-package handler
+﻿package handler
 
 import (
 	"net/http"
@@ -9,11 +9,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// AIChatHandler 负责 AI 对话相关 HTTP 接口。
 type AIChatHandler struct {
 	logic *logicclient.AIChatClient
 }
 
-// NewAIChatHandler 创建 AI 对话 HTTP 处理器。
+// NewAIChatHandler 创建 AI 对话处理器。
 func NewAIChatHandler(logic *logicclient.AIChatClient) *AIChatHandler {
 	return &AIChatHandler{logic: logic}
 }
@@ -22,7 +23,7 @@ type aiChatRequest struct {
 	Question string `json:"question" binding:"required"`
 }
 
-// Chat 接收 HR 的自然语言问题，并通过 Logic/Eino 返回招聘数据问答结果。
+// Chat 接收 HR 的自然语言问题，并通过 logic-grpc-service 返回 AI 回答。
 func (h *AIChatHandler) Chat(c *gin.Context) {
 	var req aiChatRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

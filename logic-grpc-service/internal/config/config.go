@@ -1,4 +1,4 @@
-package config
+﻿package config
 
 import (
 	"bufio"
@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// Config 是 logic-grpc-service 启动所需配置。
 type Config struct {
 	GRPCAddr string
 	MySQLDSN string
@@ -13,6 +14,7 @@ type Config struct {
 	AI       AIConfig
 }
 
+// OSSConfig 是阿里云 OSS 连接参数。
 type OSSConfig struct {
 	Endpoint        string
 	Bucket          string
@@ -20,6 +22,7 @@ type OSSConfig struct {
 	AccessKeySecret string
 }
 
+// AIConfig 是大模型与向量模型配置。
 type AIConfig struct {
 	Provider string
 	APIKey   string
@@ -29,7 +32,7 @@ type AIConfig struct {
 	EmbeddingModel string
 }
 
-// Load 读取 .env 和系统环境变量，组装 Logic 服务启动所需配置。
+// Load 读取 .env 与系统环境变量，组装 Logic 服务配置。
 func Load() Config {
 	loadDotEnv(".env")
 
@@ -52,7 +55,7 @@ func Load() Config {
 	}
 }
 
-// getEnv 优先读取环境变量，没配置时使用默认值。
+// getEnv 优先读取环境变量，否则返回默认值。
 func getEnv(key, fallback string) string {
 	value := os.Getenv(key)
 	if value == "" {
@@ -61,7 +64,7 @@ func getEnv(key, fallback string) string {
 	return value
 }
 
-// loadDotEnv 读取简单的 KEY=VALUE 格式配置文件，避免每次手动设置环境变量。
+// loadDotEnv 读取简单 KEY=VALUE 文件，便于本地开发。
 func loadDotEnv(path string) {
 	file, err := os.Open(path)
 	if err != nil {

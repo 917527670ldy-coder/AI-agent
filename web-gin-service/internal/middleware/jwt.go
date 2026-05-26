@@ -1,4 +1,4 @@
-package middleware
+﻿package middleware
 
 import (
 	"net/http"
@@ -8,6 +8,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+// Claims 是 JWT 里保存的业务身份信息。
 type Claims struct {
 	UserID   int64  `json:"user_id"`
 	Username string `json:"username"`
@@ -15,7 +16,7 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-// JWTAuth 校验 Authorization Bearer Token，并把用户身份写入 Gin 上下文。
+// JWTAuth 校验 Authorization Bearer Token，并把用户信息写入 Gin Context。
 func JWTAuth(secret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
@@ -42,7 +43,6 @@ func JWTAuth(secret string) gin.HandlerFunc {
 			return
 		}
 
-		// 把当前用户信息放进 Gin 上下文，后面的 handler 可以直接读取。
 		c.Set("user_id", claims.UserID)
 		c.Set("username", claims.Username)
 		c.Set("role", claims.Role)
@@ -50,7 +50,7 @@ func JWTAuth(secret string) gin.HandlerFunc {
 	}
 }
 
-// RequireRole 校验当前登录用户角色，防止 HR 和候选人越权访问接口。
+// RequireRole 校验当前登录用户角色，防止越权访问。
 func RequireRole(role string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.GetString("role") != role {

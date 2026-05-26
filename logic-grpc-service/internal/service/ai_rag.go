@@ -1,14 +1,12 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
 	"log"
 	"math"
-	"net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +14,7 @@ import (
 
 	"logic-grpc-service/internal/model"
 
+	aclopenai "github.com/cloudwego/eino-ext/libs/acl/openai"
 	"gorm.io/gorm"
 )
 
@@ -33,22 +32,32 @@ type ragHit struct {
 	Text  string
 }
 
+const ragIndexSchemaVersion = "v9_docx_parser"
+
 // maybeBuildRAGContext 仅对“匹配、筛选、推荐”类问题走向量检索，并拼装 TopK 证据。
 func (s *AIChatService) maybeBuildRAGContext(ctx context.Context, hrID int64, question string) (string, error) {
-	if !isRAGIntent(question) {
-		return "", nil
-	}
+	return s.maybeBuildRAGContextWithCandidate(ctx, hrID, question, "")
+}
 
+func (s *AIChatService) maybeBuildRAGContextWithCandidate(ctx context.Context, hrID int64, question, candidateName string) (string, error) {
 	sourceVersion, err := s.computeRAGSourceVersion(ctx, hrID)
 	if err != nil {
 		return "", err
 	}
 
-	// 调试期策略：每次 RAG 提问都重建索引，确保新数据立刻可见。
-	if err := s.rebuildRAGIndex(ctx, hrID, sourceVersion); err != nil {
+	var existing int64
+	if err := s.db.WithContext(ctx).
+		Model(&model.RAGIndex{}).
+		Where("hr_id = ? AND source_version = ?", hrID, sourceVersion).
+		Count(&existing).Error; err != nil {
 		return "", err
 	}
-	log.Printf("rag index rebuilt: hr_id=%d version=%s", hrID, sourceVersion)
+	if existing == 0 {
+		if err := s.rebuildRAGIndex(ctx, hrID, sourceVersion); err != nil {
+			return "", err
+		}
+		log.Printf("rag index rebuilt: hr_id=%d version=%s", hrID, sourceVersion)
+	}
 
 	docs, err := s.loadIndexedRAGDocs(ctx, hrID, sourceVersion)
 	if err != nil {
@@ -56,6 +65,27 @@ func (s *AIChatService) maybeBuildRAGContext(ctx context.Context, hrID int64, qu
 	}
 	if len(docs) == 0 {
 		return "", nil
+	}
+	if hasSuspiciousRAGIndexContent(docs) {
+		log.Printf("rag index suspicious content detected, rebuilding: hr_id=%d version=%s", hrID, sourceVersion)
+		if rebuildErr := s.rebuildRAGIndex(ctx, hrID, sourceVersion); rebuildErr == nil {
+			if refreshed, loadErr := s.loadIndexedRAGDocs(ctx, hrID, sourceVersion); loadErr == nil && len(refreshed) > 0 {
+				docs = refreshed
+				log.Printf("rag index rebuilt after suspicious content: hr_id=%d version=%s", hrID, sourceVersion)
+			}
+		}
+	}
+	if strings.TrimSpace(candidateName) != "" {
+		filtered := make([]ragDoc, 0, len(docs))
+		name := strings.TrimSpace(candidateName)
+		for _, d := range docs {
+			if strings.Contains(d.Text, "候选人:"+name) {
+				filtered = append(filtered, d)
+			}
+		}
+		if len(filtered) > 0 {
+			docs = filtered
+		}
 	}
 
 	qVec, err := s.embedText(ctx, question)
@@ -84,6 +114,18 @@ func (s *AIChatService) maybeBuildRAGContext(ctx context.Context, hrID int64, qu
 	return b.String(), nil
 }
 
+func hasSuspiciousRAGIndexContent(docs []ragDoc) bool {
+	for _, d := range docs {
+		t := d.Text
+		if strings.Contains(t, "[Content_Types].xml") ||
+			strings.Contains(t, "_rels/.rels") ||
+			strings.Contains(t, "word/_rels/document.xml.rels") {
+			return true
+		}
+	}
+	return false
+}
+
 // rebuildRAGIndex 重建某个 HR 的 RAG 索引。
 func (s *AIChatService) rebuildRAGIndex(ctx context.Context, hrID int64, sourceVersion string) error {
 	rawDocs, err := s.loadRAGDocs(ctx, hrID)
@@ -96,21 +138,24 @@ func (s *AIChatService) rebuildRAGIndex(ctx context.Context, hrID int64, sourceV
 
 	records := make([]model.RAGIndex, 0, len(rawDocs))
 	for _, d := range rawDocs {
-		vec, embErr := s.embedText(ctx, d.Text)
-		if embErr != nil || len(vec) == 0 {
-			continue
+		chunks := splitRAGText(d.Text, 900, 120)
+		for _, chunk := range chunks {
+			vec, embErr := s.embedText(ctx, chunk)
+			if embErr != nil || len(vec) == 0 {
+				continue
+			}
+			vecBytes, _ := json.Marshal(vec)
+			records = append(records, model.RAGIndex{
+				HRID:          hrID,
+				SourceVersion: sourceVersion,
+				ApplicationID: d.ApplicationID,
+				JobID:         d.JobID,
+				CandidateID:   d.CandidateID,
+				ResumeID:      d.ResumeID,
+				DocText:       chunk,
+				EmbeddingJSON: string(vecBytes),
+			})
 		}
-		vecBytes, _ := json.Marshal(vec)
-		records = append(records, model.RAGIndex{
-			HRID:          hrID,
-			SourceVersion: sourceVersion,
-			ApplicationID: d.ApplicationID,
-			JobID:         d.JobID,
-			CandidateID:   d.CandidateID,
-			ResumeID:      d.ResumeID,
-			DocText:       d.Text,
-			EmbeddingJSON: string(vecBytes),
-		})
 	}
 	if len(records) == 0 {
 		return nil
@@ -220,7 +265,7 @@ func (s *AIChatService) computeRAGSourceVersion(ctx context.Context, hrID int64)
 	}
 
 	version := strings.Join([]string{
-		"v8",
+		ragIndexSchemaVersion,
 		"hr:" + strconv.FormatInt(hrID, 10),
 		"jobs:" + strconv.Itoa(len(jobs)),
 		"apps:" + strconv.Itoa(len(applications)),
@@ -396,81 +441,49 @@ func (s *AIChatService) findResumesByApplicationsForRAG(ctx context.Context, app
 	return result, nil
 }
 
-func isRAGIntent(question string) bool {
-	q := strings.ToLower(strings.TrimSpace(question))
-	keywords := []string{
-		"匹配", "推荐", "筛选", "适合", "简历", "技能", "经验", "几年",
-		"top", "排序", "对比", "最合适", "候选人",
-	}
-	for _, kw := range keywords {
-		if strings.Contains(q, kw) {
-			return true
-		}
-	}
-	return false
-}
-
 // embedText 优先走模型 embedding，失败时回退本地哈希向量。
 func (s *AIChatService) embedText(ctx context.Context, text string) ([]float64, error) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("embedText panic recovered: %v", r)
+		}
+	}()
+
 	if (s.aiConf.Provider == "bailian" || s.aiConf.Provider == "openai") && s.aiConf.APIKey != "" {
-		vec, err := s.remoteEmbedding(ctx, text)
-		if err == nil && len(vec) > 0 {
-			return vec, nil
+		var remoteVec []float64
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("remote embedding panic recovered: %v", r)
+				}
+			}()
+
+			baseURL := strings.TrimRight(s.aiConf.BaseURL, "/")
+			if baseURL == "" && s.aiConf.Provider == "bailian" {
+				baseURL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+			}
+			model := strings.TrimSpace(s.aiConf.EmbeddingModel)
+			if model == "" {
+				model = "text-embedding-v4"
+			}
+			embedder, err := aclopenai.NewEmbeddingClient(ctx, &aclopenai.EmbeddingConfig{
+				APIKey:  s.aiConf.APIKey,
+				BaseURL: baseURL,
+				Model:   model,
+			})
+			if err != nil {
+				return
+			}
+			vectors, embErr := embedder.EmbedStrings(ctx, []string{text})
+			if embErr == nil && len(vectors) > 0 && len(vectors[0]) > 0 {
+				remoteVec = vectors[0]
+			}
+		}()
+		if len(remoteVec) > 0 {
+			return remoteVec, nil
 		}
 	}
 	return localHashEmbedding(text, 256), nil
-}
-
-type embeddingRequest struct {
-	Model string `json:"model"`
-	Input string `json:"input"`
-}
-
-type embeddingResponse struct {
-	Data []struct {
-		Embedding []float64 `json:"embedding"`
-	} `json:"data"`
-}
-
-func (s *AIChatService) remoteEmbedding(ctx context.Context, text string) ([]float64, error) {
-	baseURL := strings.TrimRight(s.aiConf.BaseURL, "/")
-	if baseURL == "" && s.aiConf.Provider == "bailian" {
-		baseURL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-	}
-	if baseURL == "" {
-		return nil, fmt.Errorf("embedding base url is empty")
-	}
-
-	model := strings.TrimSpace(s.aiConf.EmbeddingModel)
-	if model == "" {
-		model = "text-embedding-v4"
-	}
-
-	body, _ := json.Marshal(embeddingRequest{Model: model, Input: text})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/embeddings", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+s.aiConf.APIKey)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("embedding http status: %d", resp.StatusCode)
-	}
-
-	var out embeddingResponse
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, err
-	}
-	if len(out.Data) == 0 || len(out.Data[0].Embedding) == 0 {
-		return nil, fmt.Errorf("empty embedding result")
-	}
-	return out.Data[0].Embedding, nil
 }
 
 func localHashEmbedding(text string, dim int) []float64 {
@@ -527,5 +540,47 @@ func trimForRAG(text string, max int) string {
 		return text
 	}
 	return text[:max]
+}
+
+func splitRAGText(text string, chunkSize, overlap int) []string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	if chunkSize <= 0 {
+		return []string{text}
+	}
+	if overlap < 0 {
+		overlap = 0
+	}
+	if overlap >= chunkSize {
+		overlap = chunkSize / 4
+	}
+
+	runes := []rune(text)
+	if len(runes) <= chunkSize {
+		return []string{text}
+	}
+
+	step := chunkSize - overlap
+	if step <= 0 {
+		step = chunkSize
+	}
+
+	chunks := make([]string, 0, (len(runes)/step)+1)
+	for start := 0; start < len(runes); start += step {
+		end := start + chunkSize
+		if end > len(runes) {
+			end = len(runes)
+		}
+		part := strings.TrimSpace(string(runes[start:end]))
+		if part != "" {
+			chunks = append(chunks, part)
+		}
+		if end == len(runes) {
+			break
+		}
+	}
+	return chunks
 }
 

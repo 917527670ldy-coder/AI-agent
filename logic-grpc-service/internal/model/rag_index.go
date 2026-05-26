@@ -3,7 +3,6 @@ package model
 import "time"
 
 // RAGIndex 保存 HR 维度的简历检索索引（文本+向量）。
-// 这里先用 JSON 存储向量，方便在现有 MySQL 上快速落地。
 type RAGIndex struct {
 	ID            int64     `json:"id" gorm:"primaryKey"`
 	HRID          int64     `json:"hr_id" gorm:"index;not null"`

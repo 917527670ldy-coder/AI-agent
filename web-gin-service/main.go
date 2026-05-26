@@ -1,4 +1,4 @@
-package main
+﻿package main
 
 import (
 	"log"
@@ -11,9 +11,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// main 启动 Gin Web 网关，注册 HTTP 路由，并把请求转发到 Logic gRPC 服务。
+// main 启动 Gin 网关服务：
+// 1) 提供前端页面入口；
+// 2) 注册 HTTP API 路由；
+// 3) 完成 JWT 鉴权与角色校验；
+// 4) 把业务请求转发给 logic-grpc-service。
 func main() {
-	// Web 服务现在只做 HTTP 入口：接收浏览器请求、校验 JWT、再调用 Logic gRPC 服务。
+	// Web 层只做“接入与转发”：接收浏览器请求、鉴权、参数转换、调用 gRPC。
 	cfg := config.Load()
 
 	authClient, err := logicclient.NewAuthClient(cfg.LogicGRPCAddr)
@@ -51,10 +55,12 @@ func main() {
 	candidateHandler := handler.NewCandidateHandler(candidateClient)
 	interviewHandler := handler.NewInterviewHandler(interviewClient)
 	aiChatHandler := handler.NewAIChatHandler(aiChatClient)
+	dashboardHandler := handler.NewDashboardHandler(jobClient, candidateClient, interviewClient)
 
 	r := gin.Default()
 	r.Use(middleware.CORS())
 
+	// 前端页面入口（静态文件）。
 	r.GET("/", func(c *gin.Context) {
 		c.Redirect(302, "/login")
 	})
@@ -64,6 +70,7 @@ func main() {
 
 	api := r.Group("/api")
 	{
+		// 认证相关接口：注册、登录、获取当前用户信息。
 		auth := api.Group("/auth")
 		{
 			auth.POST("/register", authHandler.Register)
@@ -71,11 +78,14 @@ func main() {
 			auth.GET("/profile", middleware.JWTAuth(cfg.JWTSecret), authHandler.Profile)
 		}
 
+		// 候选人可匿名查看的岗位接口。
 		api.GET("/jobs", jobHandler.ListPublicJobs)
 		api.GET("/jobs/:id", jobHandler.GetPublicJob)
 
+		// HR 专属接口：必须登录且角色为 hr。
 		hr := api.Group("/hr", middleware.JWTAuth(cfg.JWTSecret), middleware.RequireRole("hr"))
 		{
+			hr.GET("/summary", dashboardHandler.HRSummary)
 			hr.POST("/jobs", jobHandler.Create)
 			hr.GET("/jobs", jobHandler.ListMyJobs)
 			hr.PUT("/jobs/:id", jobHandler.Update)
@@ -91,8 +101,10 @@ func main() {
 			hr.GET("/ai/history", aiChatHandler.History)
 		}
 
+		// 候选人专属接口：必须登录且角色为 candidate。
 		candidate := api.Group("/candidate", middleware.JWTAuth(cfg.JWTSecret), middleware.RequireRole("candidate"))
 		{
+			candidate.GET("/summary", dashboardHandler.CandidateSummary)
 			candidate.GET("/profile", candidateHandler.GetProfile)
 			candidate.PUT("/profile", candidateHandler.SaveProfile)
 			candidate.POST("/resume", candidateHandler.UploadResume)

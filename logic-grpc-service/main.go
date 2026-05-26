@@ -1,4 +1,4 @@
-package main
+﻿package main
 
 import (
 	"log"
@@ -13,9 +13,13 @@ import (
 	"google.golang.org/grpc"
 )
 
-// main 启动 Logic gRPC 服务，并注册认证、岗位、候选人、面试和 AI 服务实现。
+// main 启动核心业务 gRPC 服务：
+// 1) 加载配置；
+// 2) 连接 MySQL 与 OSS；
+// 3) 注册各业务 Service 到 gRPC Server；
+// 4) 对外监听并处理来自 web-gin-service 的调用。
 func main() {
-	// Logic 服务负责真正的业务处理，所以它需要连接 MySQL 和 OSS。
+	// Logic 层负责真实业务处理（数据读写、规则校验、AI 逻辑）。
 	cfg := config.Load()
 
 	mysqlDB, err := db.ConnectMySQL(cfg.MySQLDSN)
@@ -39,7 +43,7 @@ func main() {
 	}
 
 	grpcServer := grpc.NewServer()
-	// proto 里声明了几个 service，这里就把几个具体实现注册进去。
+	// 将 proto 中声明的服务接口，绑定到具体实现。
 	recruitpb.RegisterAuthServiceServer(grpcServer, service.NewAuthService(mysqlDB))
 	recruitpb.RegisterJobServiceServer(grpcServer, service.NewJobService(mysqlDB))
 	recruitpb.RegisterCandidateServiceServer(grpcServer, service.NewCandidateService(mysqlDB, ossStorage))

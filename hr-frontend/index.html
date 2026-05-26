@@ -17,6 +17,10 @@
         --success: #067647;
         --warning: #b54708;
         --danger: #b42318;
+        --radius-sm: 6px;
+        --radius-md: 10px;
+        --radius-lg: 14px;
+        --shadow-sm: 0 6px 20px rgba(16, 24, 40, .08);
       }
       * { box-sizing: border-box; }
       body {
@@ -94,8 +98,9 @@
       .grid-2 { display: grid; grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); gap: 16px; }
       .card, .panel {
         border: 1px solid #e4e7ec;
-        border-radius: 8px;
+        border-radius: var(--radius-md);
         background: var(--panel);
+        box-shadow: var(--shadow-sm);
       }
       .metric { padding: 18px; }
       .metric span { display: block; color: var(--muted); font-size: 13px; }
@@ -116,7 +121,7 @@
         justify-content: center;
         min-height: 38px;
         border: 1px solid transparent;
-        border-radius: 6px;
+        border-radius: var(--radius-sm);
         padding: 0 14px;
         font-weight: 800;
         text-decoration: none;
@@ -148,7 +153,7 @@
         gap: 8px;
         padding: 14px;
         border: 1px solid #e4e7ec;
-        border-radius: 8px;
+        border-radius: var(--radius-md);
         background: #fff;
       }
       .list { display: grid; gap: 10px; }
@@ -173,7 +178,7 @@
         background: rgba(16,24,40,.5);
       }
       .hidden { display: none; }
-      .dialog { width: min(620px, 100%); border-radius: 10px; background: #fff; box-shadow: 0 20px 60px rgba(15,23,42,.2); }
+      .dialog { width: min(620px, 100%); border-radius: var(--radius-lg); background: #fff; box-shadow: 0 20px 60px rgba(15,23,42,.2); }
       .resume-dialog { width: min(980px, 100%); max-height: min(780px, calc(100vh - 40px)); overflow: auto; }
       .dialog header { padding: 20px 22px 0; }
       .dialog h3 { margin: 0; font-size: 22px; }
@@ -242,7 +247,15 @@
       .chat-row.user .chat-bubble { color: #fff; border-color: #1d4ed8; background: #1d4ed8; }
       .chat-time { margin-top: 6px; color: var(--muted); font-size: 12px; }
       .chat-row.user .chat-time { color: rgba(255,255,255,.76); text-align: right; }
-      .ai-composer { margin-top: 14px; }
+      .ai-composer {
+        position: sticky;
+        bottom: 0;
+        z-index: 3;
+        margin-top: 14px;
+        padding-top: 10px;
+        border-top: 1px solid #e4e7ec;
+        background: #fff;
+      }
       .ai-composer textarea { min-height: 70px; max-height: 150px; }
       .typing-cursor::after {
         content: "";
@@ -291,8 +304,8 @@
         <header class="topbar">
           <div><h1 id="pageTitle">招聘总览</h1><p id="pageSubtitle">查看岗位、投递和面试状态</p></div>
           <div class="actions-row">
-            <button class="btn ghost" onclick="loadProfile()">刷新身份</button>
-            <button class="btn primary" onclick="refreshAll()">同步数据</button>
+            <button id="refreshProfileBtn" class="btn ghost" onclick="loadProfile()">刷新身份</button>
+            <button id="refreshAllBtn" class="btn primary" onclick="refreshAll()">同步数据</button>
           </div>
         </header>
 
@@ -357,7 +370,7 @@
           <section id="aiView" class="view">
             <div class="ai-layout">
               <div class="panel ai-panel">
-                <header><div><h2>AI 招聘助手</h2><p>基于岗位、投递、候选人和面试真实数据回答。</p></div><button class="btn ghost" onclick="loadAIHistory()">刷新对话</button></header>
+                <header><div><h2>AI 招聘助手</h2><p>基于岗位、投递、候选人和面试真实数据回答。</p></div><button id="aiHistoryBtn" class="btn ghost" onclick="loadAIHistory()">查看历史记录</button></header>
                 <div class="panel-body">
                   <div id="aiChat" class="ai-chat-window">
                     <div class="empty">开始向 AI 提问，它会像聊天一样显示在这里。</div>
@@ -406,7 +419,7 @@
 
     <script>
       const apiBase = "http://127.0.0.1:8080/api";
-      const state = { user: null, jobs: [], applications: [], interviews: [], timer: null, aiTypingTimer: null, resumePreviewBlobUrl: "" };
+      const state = { user: null, jobs: [], applications: [], interviews: [], summary: null, timer: null, aiTypingTimer: null, resumePreviewBlobUrl: "", aiHistoryLoaded: false };
       const navMap = { dashboard: navDashboard, jobs: navJobs, applications: navApplications, interviews: navInterviews, ai: navAI };
       const titleMap = {
         dashboard: ["招聘总览", "查看岗位、投递和面试状态"],
@@ -446,9 +459,21 @@
       }
       function escapeHtml(text) { return String(text ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
       function notify(message, type = "") {
-        toast.textContent = message;
+        const prefix = type === "error" ? "失败：" : type === "success" ? "成功：" : "";
+        toast.textContent = `${prefix}${message}`;
         toast.className = `toast ${type}`;
-        setTimeout(() => toast.classList.add("hidden"), 2600);
+        setTimeout(() => toast.classList.add("hidden"), type === "error" ? 3200 : 2200);
+      }
+      function setButtonLoading(btn, loading, loadingText) {
+        if (!btn) return;
+        if (loading) {
+          btn.dataset.oldText = btn.textContent;
+          btn.textContent = loadingText;
+          btn.disabled = true;
+          return;
+        }
+        btn.textContent = btn.dataset.oldText || btn.textContent;
+        btn.disabled = false;
       }
       function isProtectedUrl(url) {
         return url.includes("/api/hr/") || url.includes("/api/auth/profile");
@@ -489,7 +514,7 @@
         if (name === "jobs") loadJobs();
         if (name === "applications") loadApplications();
         if (name === "interviews") loadInterviews();
-        if (name === "ai") loadAIHistory();
+        if (name === "ai") resetAIView();
       }
       async function loadProfile() {
         if (!token()) { location.href = "/login"; return false; }
@@ -512,7 +537,15 @@
         return true;
       }
       async function refreshAll() {
-        await Promise.all([loadJobs(), loadApplications(), loadInterviews(), loadAIHistory()]);
+        setButtonLoading(refreshAllBtn, true, "同步中...");
+        await Promise.all([loadSummary(), loadJobs(), loadApplications(), loadInterviews()]);
+        setButtonLoading(refreshAllBtn, false);
+        renderDashboard();
+      }
+      async function loadSummary() {
+        const data = await requestJson(`${apiBase}/hr/summary`, { headers: authHeaders() });
+        if (data.error) return;
+        state.summary = data.metrics || null;
         renderDashboard();
       }
       async function saveJob() {
@@ -741,6 +774,16 @@
         aiQuestion.value = "";
         aiQuestion.focus();
       }
+      function renderAIEmpty() {
+        aiChat.innerHTML = `<div class="empty">本次进入未加载历史记录。你可以直接提问，或点击“查看历史记录”。</div>`;
+      }
+      function resetAIView() {
+        stopAITyping();
+        state.aiHistoryLoaded = false;
+        aiSendBtn.disabled = false;
+        aiQuestion.value = "";
+        renderAIEmpty();
+      }
       function appendChatMessage(role, content, time = "", typing = false) {
         const empty = aiChat.querySelector(".empty");
         if (empty) aiChat.innerHTML = "";
@@ -797,15 +840,26 @@
       }
       async function loadAIHistory(options = {}) {
         const { updateChat = true } = options;
+        if (aiHistoryBtn) {
+          aiHistoryBtn.disabled = true;
+          aiHistoryBtn.textContent = "加载中...";
+        }
         const data = await requestJson(`${apiBase}/hr/ai/history`, { headers: authHeaders() });
+        if (aiHistoryBtn) {
+          aiHistoryBtn.disabled = false;
+          aiHistoryBtn.textContent = "查看历史记录";
+        }
+        if (data.error) return notify(data.error, "error");
         const messages = data.messages || [];
+        state.aiHistoryLoaded = true;
         if (updateChat) renderAIChat(messages);
       }
       function renderDashboard() {
-        metricJobs.textContent = state.jobs.length;
-        metricApplications.textContent = state.applications.length;
-        metricInterviewApps.textContent = state.applications.filter(a => a.status === "interview").length;
-        metricActiveInterviews.textContent = state.interviews.filter(i => !isInterviewClosed(i.status)).length;
+        const metrics = state.summary || {};
+        metricJobs.textContent = metrics.jobs_total ?? state.jobs.length;
+        metricApplications.textContent = metrics.applications_total ?? state.applications.length;
+        metricInterviewApps.textContent = metrics.applications_interview ?? state.applications.filter(a => a.status === "interview").length;
+        metricActiveInterviews.textContent = metrics.interviews_pending ?? state.interviews.filter(i => !isInterviewClosed(i.status)).length;
         dashboardApplications.innerHTML = state.applications.slice(0, 5).map(a => `<div class="item"><div class="item-head"><h3>${escapeHtml(a.real_name || a.candidate_username || "候选人")}</h3><span class="badge ${a.status}">${statusText(a.status)}</span></div><div class="muted">${escapeHtml(a.job_title || "")} · ${escapeHtml(a.education || "")}</div></div>`).join("") || `<div class="empty">暂无投递。</div>`;
         dashboardInterviews.innerHTML = state.interviews.filter(i => !isInterviewClosed(i.status)).slice(0, 5).map(i => `<div class="item"><div class="item-head"><h3>${escapeHtml(i.candidate_name || "候选人")}</h3><span class="badge ${i.status}">${interviewStatusText(i.status)}</span></div><div class="muted">${escapeHtml(i.job_title || "")} · ${formatTime(i.interview_time)}</div></div>`).join("") || `<div class="empty">暂无待处理面试。</div>`;
       }
@@ -870,6 +924,7 @@
             sendAIQuestion();
           }
         });
+        resetAIView();
         const ok = await loadProfile();
         if (ok) refreshAll();
       })();
