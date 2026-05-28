@@ -117,6 +117,29 @@ func (s *CandidateService) GetLatestResumeURL(ctx context.Context, req *recruitp
 }
 
 func (s *CandidateService) ApplyJob(ctx context.Context, req *recruitpb.ApplyJobRequest) (*recruitpb.MessageResponse, error) {
+	// 1) 获取分布式锁（防止高并发重复投递）
+	lockKey := fmt.Sprintf("job:apply:%d:%d", req.CandidateId, req.JobId)
+	lockValue := fmt.Sprintf("%d", time.Now().UnixNano())
+	const lockTTL = 15 * time.Second
+
+	if s.redis != nil {
+		lockAcquired, err := s.redis.SetNX(ctx, lockKey, lockValue, lockTTL)
+		if err != nil {
+			return nil, status.Error(codes.Unavailable, "acquire apply lock failed")
+		}
+		if !lockAcquired {
+			return nil, status.Error(codes.ResourceExhausted, "please do not submit repeatedly, try again later")
+		}
+
+		// 仅释放自己持有的锁，避免误删其他请求新拿到的锁
+		defer func() {
+			unlockCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_, _ = s.redis.DelIfValue(unlockCtx, lockKey, lockValue)
+		}()
+	}
+
+	// 2) 检查用户资料是否完整
 	missingFields, err := s.missingApplicationProfileFields(ctx, req.CandidateId)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "query profile failed")
@@ -124,10 +147,13 @@ func (s *CandidateService) ApplyJob(ctx context.Context, req *recruitpb.ApplyJob
 	if len(missingFields) > 0 {
 		return nil, status.Errorf(codes.InvalidArgument, "please complete profile fields before applying: %s", strings.Join(missingFields, ", "))
 	}
+
+	// 3) 检查岗位是否开放
 	if !s.isJobOpen(ctx, req.JobId) {
 		return nil, status.Error(codes.InvalidArgument, "job is not open")
 	}
 
+	// 4) 检查是否有简历
 	resume, err := s.findLatestResume(ctx, req.CandidateId)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, status.Error(codes.InvalidArgument, "please upload resume before applying")
@@ -136,6 +162,19 @@ func (s *CandidateService) ApplyJob(ctx context.Context, req *recruitpb.ApplyJob
 		return nil, status.Error(codes.Internal, "query resume failed")
 	}
 
+	// 5) 获取锁后再做一次重复检查（避免竞态窗口）
+	var existingApplication model.Application
+	checkErr := s.db.WithContext(ctx).
+		Where(&model.Application{JobID: req.JobId, CandidateID: req.CandidateId}).
+		First(&existingApplication).Error
+	if checkErr == nil {
+		return nil, status.Error(codes.AlreadyExists, "you have already applied this job")
+	}
+	if !errors.Is(checkErr, gorm.ErrRecordNotFound) {
+		return nil, status.Error(codes.Internal, "check application failed")
+	}
+
+	// 6) 写入投递记录
 	application := model.Application{JobID: req.JobId, CandidateID: req.CandidateId, ResumeID: resume.ID, Status: "submitted"}
 	err = s.db.WithContext(ctx).Create(&application).Error
 	if isDuplicateEntry(err) {

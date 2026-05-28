@@ -12,6 +12,14 @@ type Config struct {
 	MySQLDSN string
 	OSS      OSSConfig
 	AI       AIConfig
+	Redis    RedisConfig
+}
+
+// RedisConfig 是 Redis 连接参数。
+type RedisConfig struct {
+	Addr     string
+	Password string
+	DB       int
 }
 
 // OSSConfig 是阿里云 OSS 连接参数。
@@ -51,6 +59,11 @@ func Load() Config {
 			BaseURL:        getEnv("AI_BASE_URL", ""),
 			Model:          getEnv("AI_MODEL", "qwen-plus"),
 			EmbeddingModel: getEnv("AI_EMBEDDING_MODEL", "text-embedding-v4"),
+		},
+		Redis: RedisConfig{
+			Addr:     getEnv("REDIS_ADDR", "127.0.0.1:6379"),
+			Password: getEnv("REDIS_PASSWORD", ""),
+			DB:       0,
 		},
 	}
 }

@@ -1,8 +1,9 @@
-﻿package main
+package main
 
 import (
 	"log"
 
+	"web-gin-service/internal/cache"
 	"web-gin-service/internal/config"
 	"web-gin-service/internal/handler"
 	"web-gin-service/internal/middleware"
@@ -17,8 +18,17 @@ import (
 // 3) 完成 JWT 鉴权与角色校验；
 // 4) 把业务请求转发给 logic-grpc-service。
 func main() {
-	// Web 层只做“接入与转发”：接收浏览器请求、鉴权、参数转换、调用 gRPC。
+	// Web 层只做"接入与转发"：接收浏览器请求、鉴权、参数转换、调用 gRPC。
 	cfg := config.Load()
+
+	// 初始化 Redis 客户端（用于 JWT 黑名单、缓存、限流等）
+	redisClient, err := cache.NewRedisClient(cfg.Redis)
+	if err != nil {
+		log.Printf("redis connection disabled: %v", err)
+		redisClient = nil // Redis 连接失败时降级运行（无黑名单功能）
+	} else {
+		log.Printf("redis connected: %s", cfg.Redis.Addr)
+	}
 
 	authClient, err := logicclient.NewAuthClient(cfg.LogicGRPCAddr)
 	if err != nil {
@@ -50,7 +60,7 @@ func main() {
 	}
 	defer aiChatClient.Close()
 
-	authHandler := handler.NewAuthHandler(authClient, cfg.JWTSecret)
+	authHandler := handler.NewAuthHandler(authClient, cfg.JWTSecret, redisClient)
 	jobHandler := handler.NewJobHandler(jobClient)
 	candidateHandler := handler.NewCandidateHandler(candidateClient)
 	interviewHandler := handler.NewInterviewHandler(interviewClient)
@@ -70,12 +80,13 @@ func main() {
 
 	api := r.Group("/api")
 	{
-		// 认证相关接口：注册、登录、获取当前用户信息。
+		// 认证相关接口：注册、登录、登出、获取当前用户信息。
 		auth := api.Group("/auth")
 		{
 			auth.POST("/register", authHandler.Register)
 			auth.POST("/login", authHandler.Login)
-			auth.GET("/profile", middleware.JWTAuth(cfg.JWTSecret), authHandler.Profile)
+			auth.GET("/profile", middleware.JWTAuth(cfg.JWTSecret, redisClient), authHandler.Profile)
+			auth.POST("/logout", middleware.JWTAuth(cfg.JWTSecret, redisClient), authHandler.Logout)
 		}
 
 		// 候选人可匿名查看的岗位接口。
@@ -83,7 +94,7 @@ func main() {
 		api.GET("/jobs/:id", jobHandler.GetPublicJob)
 
 		// HR 专属接口：必须登录且角色为 hr。
-		hr := api.Group("/hr", middleware.JWTAuth(cfg.JWTSecret), middleware.RequireRole("hr"))
+		hr := api.Group("/hr", middleware.JWTAuth(cfg.JWTSecret, redisClient), middleware.RequireRole("hr"))
 		{
 			hr.GET("/summary", dashboardHandler.HRSummary)
 			hr.POST("/jobs", jobHandler.Create)
@@ -102,7 +113,7 @@ func main() {
 		}
 
 		// 候选人专属接口：必须登录且角色为 candidate。
-		candidate := api.Group("/candidate", middleware.JWTAuth(cfg.JWTSecret), middleware.RequireRole("candidate"))
+		candidate := api.Group("/candidate", middleware.JWTAuth(cfg.JWTSecret, redisClient), middleware.RequireRole("candidate"))
 		{
 			candidate.GET("/summary", dashboardHandler.CandidateSummary)
 			candidate.GET("/profile", candidateHandler.GetProfile)
@@ -116,6 +127,15 @@ func main() {
 			candidate.GET("/interviews", interviewHandler.ListCandidateInterviews)
 			candidate.PUT("/interviews/:id/status", interviewHandler.CandidateUpdateStatus)
 		}
+	}
+
+	// 关闭 Redis 连接（优雅退出）
+	if redisClient != nil {
+		defer func() {
+			if err := redisClient.Close(); err != nil {
+				log.Printf("redis close error: %v", err)
+			}
+		}()
 	}
 
 	log.Printf("web-gin-service listening on %s", cfg.ServerAddr)

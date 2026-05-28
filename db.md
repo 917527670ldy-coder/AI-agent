@@ -1,220 +1,191 @@
-﻿# 数据库设计说明
+﻿# 数据库设计说明（MySQL）
 
-项目使用 MySQL，GORM 在启动时自动迁移以下表结构（见 `logic-grpc-service/internal/db/mysql.go`）。
+项目使用 MySQL 持久化业务数据，GORM 自动迁移表结构。简历文件本体存储在阿里云 OSS，数据库只保存元信息。
 
-## 表清单
+对应迁移入口：`logic-grpc-service/internal/db/mysql.go`
 
-- `users`
-- `jobs`
-- `candidate_profiles`
-- `resumes`
-- `applications`
-- `interviews`
-- `ai_chat_messages`
-- `rag_indices`
+## 1. 表清单
 
-## users
+- `users`：用户账号（HR / Candidate）
+- `jobs`：岗位信息
+- `candidate_profiles`：候选人结构化资料
+- `resumes`：简历元信息（OSS object key）
+- `applications`：投递记录
+- `interviews`：面试记录
+- `ai_chat_messages`：AI 聊天历史
+- `rag_indices`：RAG 索引（文本块 + 向量）
 
-用户账号表（HR / Candidate）。
+## 2. 各表说明
 
-```sql
-CREATE TABLE users (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  username VARCHAR(64) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
-  role VARCHAR(32) NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
-```
+### 2.1 users
 
-说明：
+用途：登录与权限身份。
 
-- `username` 唯一
-- `password_hash` 存储 bcrypt 后结果
-- `role`：`hr` 或 `candidate`
+关键字段：
+- `id` BIGINT PK
+- `username` VARCHAR(64) 唯一
+- `password_hash` VARCHAR(255)
+- `role` VARCHAR(32)（`hr` / `candidate`）
+- `created_at` / `updated_at`
 
-## jobs
+关键索引：
+- `unique index username`
 
-岗位表。
+### 2.2 jobs
 
-```sql
-CREATE TABLE jobs (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  hr_id BIGINT NOT NULL,
-  title VARCHAR(100) NOT NULL,
-  description TEXT NOT NULL,
-  requirements TEXT NOT NULL,
-  location VARCHAR(100) NOT NULL DEFAULT '',
-  salary VARCHAR(100) NOT NULL DEFAULT '',
-  status VARCHAR(32) NOT NULL DEFAULT 'open',
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_jobs_hr_id (hr_id),
-  INDEX idx_jobs_status (status)
-);
-```
+用途：HR 发布岗位。
 
-状态：`open` / `closed`。
+关键字段：
+- `id` BIGINT PK
+- `hr_id` BIGINT（岗位归属 HR）
+- `title` VARCHAR(100)
+- `description` TEXT
+- `requirements` TEXT
+- `location` VARCHAR(100)
+- `salary` VARCHAR(100)
+- `status` VARCHAR(32)（`open` / `closed`）
+- `created_at` / `updated_at`
 
-## candidate_profiles
+关键索引：
+- `index hr_id`
+- `index status`
 
-候选人结构化资料。
+### 2.3 candidate_profiles
 
-```sql
-CREATE TABLE candidate_profiles (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  user_id BIGINT NOT NULL UNIQUE,
-  real_name VARCHAR(64) NOT NULL DEFAULT '',
-  phone VARCHAR(32) NOT NULL DEFAULT '',
-  email VARCHAR(128) NOT NULL DEFAULT '',
-  school VARCHAR(128) NOT NULL DEFAULT '',
-  education VARCHAR(64) NOT NULL DEFAULT '',
-  skills TEXT NOT NULL,
-  project_experience TEXT NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_candidate_profiles_user_id (user_id)
-);
-```
+用途：候选人资料（用于筛选、展示、AI 上下文）。
 
-## resumes
+关键字段：
+- `id` BIGINT PK
+- `user_id` BIGINT（唯一，1:1 对应候选人账号）
+- `real_name` / `phone` / `email`
+- `school` / `education`
+- `skills` TEXT
+- `project_experience` TEXT
+- `created_at` / `updated_at`
 
-简历元信息表（文件本体在 OSS）。
+关键索引：
+- `unique index user_id`
 
-```sql
-CREATE TABLE resumes (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  user_id BIGINT NOT NULL,
-  object_key VARCHAR(255) NOT NULL,
-  file_name VARCHAR(255) NOT NULL,
-  file_type VARCHAR(32) NOT NULL,
-  file_size BIGINT NOT NULL DEFAULT 0,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_resumes_user_id (user_id)
-);
-```
+### 2.4 resumes
 
-说明：
+用途：简历元信息，不存文件本体。
 
-- `object_key` 为 OSS 对象路径
-- 系统取“最新一份简历”参与投递与预览
+关键字段：
+- `id` BIGINT PK
+- `user_id` BIGINT（候选人）
+- `object_key` VARCHAR(255)（OSS 路径）
+- `file_name` VARCHAR(255)
+- `file_type` VARCHAR(32)
+- `file_size` BIGINT
+- `created_at`
 
-## applications
+关键索引：
+- `index user_id`
 
-岗位投递记录。
+### 2.5 applications
 
-```sql
-CREATE TABLE applications (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  job_id BIGINT NOT NULL,
-  candidate_id BIGINT NOT NULL,
-  resume_id BIGINT,
-  status VARCHAR(32) NOT NULL DEFAULT 'submitted',
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_applications_job_candidate (job_id, candidate_id),
-  INDEX idx_applications_job_id (job_id),
-  INDEX idx_applications_candidate_id (candidate_id),
-  INDEX idx_applications_status (status)
-);
-```
+用途：候选人投递岗位记录。
 
-状态：`submitted` / `viewed` / `interview` / `rejected`。
+关键字段：
+- `id` BIGINT PK
+- `job_id` BIGINT
+- `candidate_id` BIGINT
+- `resume_id` BIGINT（投递时关联简历）
+- `status` VARCHAR(32)
+  - `submitted` / `viewed` / `interview` / `rejected`
+- `created_at` / `updated_at`
 
-## interviews
+关键索引：
+- `unique index uk_applications_job_candidate(job_id, candidate_id)`（防重复投递）
+- `index job_id`
+- `index candidate_id`
 
-面试安排记录。
+### 2.6 interviews
 
-```sql
-CREATE TABLE interviews (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  application_id BIGINT NOT NULL,
-  job_id BIGINT NOT NULL,
-  hr_id BIGINT NOT NULL,
-  candidate_id BIGINT NOT NULL,
-  interview_time DATETIME NOT NULL,
-  mode VARCHAR(32) NOT NULL DEFAULT 'online',
-  location VARCHAR(255) NOT NULL DEFAULT '',
-  note TEXT NOT NULL,
-  status VARCHAR(32) NOT NULL DEFAULT 'scheduled',
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_interviews_hr_id (hr_id),
-  INDEX idx_interviews_candidate_id (candidate_id),
-  INDEX idx_interviews_application_id (application_id),
-  INDEX idx_interviews_status (status)
-);
-```
+用途：面试安排与状态流转。
 
-状态：`scheduled` / `accepted` / `rejected` / `done` / `cancelled`。
+关键字段：
+- `id` BIGINT PK
+- `application_id` BIGINT
+- `job_id` BIGINT
+- `hr_id` BIGINT
+- `candidate_id` BIGINT
+- `interview_time` DATETIME
+- `mode` VARCHAR(32)（`online` / `offline`）
+- `location` VARCHAR(255)
+- `note` TEXT
+- `status` VARCHAR(32)
+  - `scheduled` / `accepted` / `rejected` / `done` / `cancelled`
+- `created_at` / `updated_at`
 
-## ai_chat_messages
+关键索引：
+- `index application_id`
+- `index job_id`
+- `index hr_id`
+- `index candidate_id`
 
-HR 与 AI 对话历史。
+### 2.7 ai_chat_messages
 
-```sql
-CREATE TABLE ai_chat_messages (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  hr_id BIGINT NOT NULL,
-  role VARCHAR(32) NOT NULL,
-  content TEXT NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_ai_chat_messages_hr_id (hr_id),
-  INDEX idx_ai_chat_messages_created_at (created_at)
-);
-```
+用途：HR 与 AI 的问答历史。
+
+关键字段：
+- `id` BIGINT PK
+- `hr_id` BIGINT
+- `role` VARCHAR(32)（`user` / `assistant`）
+- `content` TEXT
+- `created_at`
+
+关键索引：
+- `index hr_id`
+
+### 2.8 rag_indices
+
+用途：RAG 检索索引表，存“语料切块 + 向量”。
+
+关键字段：
+- `id` BIGINT PK
+- `hr_id` BIGINT
+- `source_version` VARCHAR(128)（索引版本）
+- `application_id` / `job_id` / `candidate_id` / `resume_id`
+- `doc_text` LONGTEXT（检索文本块）
+- `embedding_json` LONGTEXT（向量 JSON）
+- `created_at` / `updated_at`
+
+关键索引：
+- `index hr_id`
+- `index source_version`
+- `index application_id`
+- `index job_id`
+- `index candidate_id`
+- `index resume_id`
 
 说明：
+- `rag_indices` 不是聊天记录库。
+- 版本未变化时复用索引；版本变化时重建索引。
 
-- `role`：`user` / `assistant`
-- 当前仅 HR 端可写入和读取
-
-## rag_indices
-
-RAG 检索索引表（按 HR 维度管理）。
-
-```sql
-CREATE TABLE rag_indices (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  hr_id BIGINT NOT NULL,
-  source_version VARCHAR(128) NOT NULL,
-  application_id BIGINT NOT NULL,
-  job_id BIGINT NOT NULL,
-  candidate_id BIGINT NOT NULL,
-  resume_id BIGINT NOT NULL,
-  doc_text LONGTEXT NOT NULL,
-  embedding_json LONGTEXT NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_rag_indices_hr_id (hr_id),
-  INDEX idx_rag_indices_source_version (source_version),
-  INDEX idx_rag_indices_application_id (application_id),
-  INDEX idx_rag_indices_job_id (job_id),
-  INDEX idx_rag_indices_candidate_id (candidate_id),
-  INDEX idx_rag_indices_resume_id (resume_id)
-);
-```
-
-## 关系说明
+## 3. 关系图（逻辑）
 
 ```text
 users(hr) 1 ---- n jobs
 users(candidate) 1 ---- 1 candidate_profiles
 users(candidate) 1 ---- n resumes
+
 jobs 1 ---- n applications
 users(candidate) 1 ---- n applications
 resumes 1 ---- n applications
+
 applications 1 ---- n interviews
 users(hr) 1 ---- n interviews
 users(candidate) 1 ---- n interviews
+
 users(hr) 1 ---- n ai_chat_messages
 users(hr) 1 ---- n rag_indices
 ```
 
-## 数据边界
+## 4. 业务约束摘要
 
-- HR 只能访问自己岗位相关的投递、面试、简历
-- Candidate 只能访问自己的资料、简历、投递、面试
-- AI 查询限定在当前 HR 的业务数据范围内
-- 简历文件存储于私有 OSS，数据库仅存元数据
+- 同一候选人不可重复投递同一岗位（唯一索引保证）。
+- 候选人仅可访问自己的资料/简历/投递/面试。
+- HR 仅可访问自己岗位范围内的投递、简历、面试数据。
+- 简历文件不落 MySQL，仅保留 OSS 元信息与访问控制。
+- AI 查询范围绑定当前 HR 管理范围数据。

@@ -14,6 +14,15 @@ type Config struct {
 	LogicGRPCAddr string
 	// JWTSecret 用于签发和校验登录 Token。
 	JWTSecret string
+	// Redis 是 Redis 连接配置。
+	Redis RedisConfig
+}
+
+// RedisConfig 是 Redis 连接参数。
+type RedisConfig struct {
+	Addr     string
+	Password string
+	DB       int
 }
 
 // Load 读取 .env 与系统环境变量，组装 Web 服务配置。
@@ -24,6 +33,11 @@ func Load() Config {
 		ServerAddr:    getEnv("SERVER_ADDR", ":8080"),
 		LogicGRPCAddr: getEnv("LOGIC_GRPC_ADDR", "127.0.0.1:9090"),
 		JWTSecret:     getEnv("JWT_SECRET", "dev-secret-change-me"),
+		Redis: RedisConfig{
+			Addr:     getEnv("REDIS_ADDR", "127.0.0.1:6379"),
+			Password: getEnv("REDIS_PASSWORD", ""),
+			DB:       0,
+		},
 	}
 }
 

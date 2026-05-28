@@ -1,26 +1,33 @@
 ﻿# API 接口说明
 
-本文档描述 `web-gin-service` 暴露的 HTTP 接口。
+本文档记录前端可访问的 HTTP 接口（`web-gin-service`）。
+前端只访问 Web 网关，网关再通过 gRPC 调用 `logic-grpc-service`。
 
-## 通用约定
+## 1. 通用约定
 
-- Base URL：`http://127.0.0.1:8080`
-- 需要登录的接口请携带请求头：
+- Base URL（本地）：`http://127.0.0.1:8080`
+- 需要登录的接口必须携带：
 
 ```text
 Authorization: Bearer <JWT_TOKEN>
 ```
 
 - 角色权限：
-- `/api/hr/**` 仅 `hr` 角色可访问
-- `/api/candidate/**` 仅 `candidate` 角色可访问
+- `/api/hr/**` 仅 HR 可访问
+- `/api/candidate/**` 仅 Candidate 可访问
 - `/api/jobs`、`/api/jobs/:id` 为公开接口
 
-## 认证接口
+- 常见错误返回：
 
-### 注册
+```json
+{ "error": "错误信息" }
+```
 
-`POST /api/auth/register`
+## 2. 认证接口
+
+### 2.1 注册
+
+- `POST /api/auth/register`
 
 请求体：
 
@@ -32,7 +39,7 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-说明：`role` 仅支持 `hr` 或 `candidate`。
+`role` 可选：`hr` / `candidate`
 
 响应示例：
 
@@ -43,9 +50,9 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-### 登录
+### 2.2 登录
 
-`POST /api/auth/login`
+- `POST /api/auth/login`
 
 请求体：
 
@@ -69,9 +76,9 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-### 获取当前用户
+### 2.3 当前用户信息
 
-`GET /api/auth/profile`
+- `GET /api/auth/profile`
 
 响应示例：
 
@@ -83,95 +90,50 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-## 岗位接口
+### 2.4 用户登出
 
-### 公开岗位列表
+- `POST /api/auth/logout`
 
-`GET /api/jobs`
+说明：将当前 JWT 加入黑名单，Token 立即失效。登出后即使 Token 未过期也无法继续使用。
 
-说明：仅返回 `open` 状态岗位。
-
-### 公开岗位详情
-
-`GET /api/jobs/:id`
-
-说明：仅允许查看 `open` 状态岗位。
-
-### HR 创建岗位
-
-`POST /api/hr/jobs`
-
-请求体：
+响应示例：
 
 ```json
 {
-  "title": "Go 后端实习生",
-  "description": "参与招聘系统后端开发",
-  "requirements": "熟悉 Go / MySQL",
-  "location": "武汉",
-  "salary": "8k-12k"
+  "message": "logout success"
 }
 ```
 
-### HR 查询我的岗位
+## 3. Dashboard 概览
 
-`GET /api/hr/jobs`
+### 3.1 HR 概览
 
-### HR 更新岗位
-
-`PUT /api/hr/jobs/:id`
-
-请求体：
-
-```json
-{
-  "title": "Go 后端实习生",
-  "description": "参与招聘系统后端开发",
-  "requirements": "熟悉 Go / MySQL",
-  "location": "武汉",
-  "salary": "8k-12k",
-  "status": "open"
-}
-```
-
-`status` 支持 `open` / `closed`。
-
-### HR 关闭岗位
-
-`DELETE /api/hr/jobs/:id`
-
-说明：逻辑关闭（状态置为 `closed`），非物理删除。
-
-## Dashboard 接口
-
-### HR 首页汇总
-
-`GET /api/hr/summary`
+- `GET /api/hr/summary`
 
 响应示例：
 
 ```json
 {
   "metrics": {
-    "jobs_total": 4,
-    "jobs_open": 3,
-    "applications_total": 16,
-    "applications_interview": 5,
+    "jobs_total": 8,
+    "jobs_open": 5,
+    "applications_total": 20,
+    "applications_interview": 6,
     "interviews_pending": 3
   }
 }
 ```
 
-### 候选人首页汇总
+### 3.2 Candidate 概览
 
-`GET /api/candidate/summary`
+- `GET /api/candidate/summary`
 
 响应示例：
 
 ```json
 {
   "metrics": {
-    "open_jobs": 8,
+    "open_jobs": 12,
     "applications_total": 3,
     "interviews_pending": 1,
     "profile_completeness": 87,
@@ -181,58 +143,149 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-## 候选人资料与简历
+## 4. 岗位接口
 
-### 获取候选人资料
+### 4.1 公开岗位列表
 
-`GET /api/candidate/profile`
+- `GET /api/jobs`
 
-### 保存候选人资料
+响应：`{ "jobs": [...] }`
 
-`PUT /api/candidate/profile`
+### 4.2 公开岗位详情
+
+- `GET /api/jobs/:id`
+
+响应：`{ "job": {...} }`
+
+### 4.3 HR 发布岗位
+
+- `POST /api/hr/jobs`
 
 请求体：
 
 ```json
 {
-  "real_name": "张三",
-  "phone": "13800000000",
-  "email": "zhangsan@example.com",
-  "school": "中国地质大学",
-  "education": "本科",
-  "skills": "Go,Gin,MySQL",
-  "project_experience": "做过招聘系统项目"
+  "title": "Go 后端开发",
+  "description": "负责招聘系统后端开发",
+  "requirements": "熟悉 Go/Gin/MySQL",
+  "location": "武汉",
+  "salary": "15k-25k"
 }
 ```
 
-### 上传简历
+响应示例：
 
-`POST /api/candidate/resume`
+```json
+{
+  "message": "create job success",
+  "id": 1001
+}
+```
 
-- 请求类型：`multipart/form-data`
+### 4.4 HR 岗位列表
+
+- `GET /api/hr/jobs`
+
+响应：`{ "jobs": [...] }`
+
+### 4.5 HR 更新岗位
+
+- `PUT /api/hr/jobs/:id`
+
+请求体：
+
+```json
+{
+  "title": "Go 后端开发",
+  "description": "更新后的描述",
+  "requirements": "熟悉 Go/gRPC",
+  "location": "武汉",
+  "salary": "18k-28k",
+  "status": "open"
+}
+```
+
+`status`：`open` / `closed`
+
+响应：`{ "message": "update job success" }`
+
+### 4.6 HR 下线岗位
+
+- `DELETE /api/hr/jobs/:id`
+
+响应：`{ "message": "close job success" }`
+
+## 5. 候选人资料与简历
+
+### 5.1 获取候选人资料
+
+- `GET /api/candidate/profile`
+
+响应：`{ "profile": {...} }`
+
+### 5.2 保存候选人资料
+
+- `PUT /api/candidate/profile`
+
+请求体：
+
+```json
+{
+  "real_name": "李同学",
+  "phone": "13800000000",
+  "email": "me@example.com",
+  "school": "中国地质大学（武汉）",
+  "education": "本科",
+  "skills": "Go,Gin,MySQL",
+  "project_experience": "做过招聘系统"
+}
+```
+
+响应：`{ "message": "save profile success" }`
+
+### 5.3 上传简历
+
+- `POST /api/candidate/resume`
+- Content-Type: `multipart/form-data`
 - 字段：`resume`（文件）
-- 限制：
-- 仅支持 `.pdf` / `.doc` / `.docx`
-- 最大 `10MB`
-- 后端会校验后缀和文件头
+
+限制：
+- 格式：`.pdf` / `.doc` / `.docx`
+- 大小：不超过 10MB
 
 响应示例：
 
 ```json
 {
   "message": "upload resume success",
-  "resume_id": 12,
-  "file_name": "resume.pdf"
+  "resume_id": 13,
+  "file_name": "张伟_简历.docx"
 }
 ```
 
-### 获取最新简历信息
+### 5.4 获取最新简历元信息
 
-`GET /api/candidate/resume`
+- `GET /api/candidate/resume`
 
-### 获取最新简历预览链接
+响应示例：
 
-`GET /api/candidate/resume/preview`
+```json
+{
+  "exists": true,
+  "resume": {
+    "id": 13,
+    "user_id": 7,
+    "file_name": "张伟_简历.docx",
+    "file_type": ".docx",
+    "file_size": 38299,
+    "created_at": "2026-05-26 15:20:00"
+  }
+}
+```
+
+### 5.5 获取简历预览 URL
+
+- `GET /api/candidate/resume/preview`
 
 响应示例：
 
@@ -245,47 +298,43 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-### 代理预览最新简历文件流
+### 5.6 代理流预览（推荐前端使用）
 
-`GET /api/candidate/resume/preview/file`
+- `GET /api/candidate/resume/preview/file`
 
-说明：Web 代理 OSS 文件流，减少浏览器对附件处理差异。
+说明：Web 网关代理读取 OSS 签名链接，统一不同浏览器下的预览行为。
 
-## 投递接口
+## 6. 投递接口
 
-### 候选人投递岗位
+### 6.1 候选人投递岗位
 
-`POST /api/candidate/applications`
+- `POST /api/candidate/applications`
 
 请求体：
 
 ```json
 {
-  "job_id": 1
+  "job_id": 1001
 }
 ```
 
-投递前置条件：
+响应：`{ "message": "apply job success" }`
 
-- 岗位必须是 `open`
-- 候选人资料必须完整：`real_name`、`phone`、`school`、`education`、`skills`、`project_experience`
-- 必须已上传简历
-- 同一候选人不能重复投递同一岗位
+### 6.2 候选人查看我的投递
 
-### 候选人查看我的投递
+- `GET /api/candidate/applications`
 
-`GET /api/candidate/applications`
+响应：`{ "applications": [...] }`
 
-### HR 查看投递列表
+### 6.3 HR 查看投递列表
 
-`GET /api/hr/applications`
+- `GET /api/hr/applications`
 
-可选查询参数：
-
-- `keyword`：候选人/岗位相关模糊搜索
-- `status`：按投递状态过滤
-- `education`：按学历过滤
-- `job_id`：按岗位 ID 过滤
+可选 Query：
+- `keyword`（姓名/技能/学校/岗位等模糊搜索）
+- `status`（投递状态）
+- `education`（学历）
+- `job_id`（岗位 ID）
 
 示例：
 
@@ -293,9 +342,11 @@ Authorization: Bearer <JWT_TOKEN>
 GET /api/hr/applications?keyword=Go&status=submitted&education=本科
 ```
 
-### HR 更新投递状态
+响应：`{ "applications": [...] }`
 
-`PUT /api/hr/applications/:id/status`
+### 6.4 HR 更新投递状态
+
+- `PUT /api/hr/applications/:id/status`
 
 请求体：
 
@@ -305,103 +356,102 @@ GET /api/hr/applications?keyword=Go&status=submitted&education=本科
 }
 ```
 
-状态枚举：`submitted` / `viewed` / `interview` / `rejected`
+可选状态：`submitted` / `viewed` / `interview` / `rejected`
 
-状态流转约束：
+响应：`{ "message": "update application status success" }`
 
-- `submitted -> viewed/interview/rejected`
-- `viewed -> interview/rejected`
-- `interview -> rejected`
-- `rejected` 为终态
-- 若该投递已生成面试记录，不能再改回 `viewed`
+### 6.5 HR 获取投递简历下载 URL
 
-### HR 获取投递简历下载链接
+- `GET /api/hr/applications/:id/resume-url`
 
-`GET /api/hr/applications/:id/resume-url`
+响应示例：
 
-### HR 代理预览投递简历文件流
+```json
+{
+  "download_url": "https://...",
+  "file_name": "resume.pdf",
+  "expires_in": 600
+}
+```
 
-`GET /api/hr/applications/:id/resume-preview`
+### 6.6 HR 代理流预览简历
 
-## 面试接口
+- `GET /api/hr/applications/:id/resume-preview`
 
-### HR 创建面试
+说明：通过网关代理签名 URL 返回文件流，适用于内嵌预览。
 
-`POST /api/hr/interviews`
+## 7. 面试接口
+
+### 7.1 HR 创建面试
+
+- `POST /api/hr/interviews`
 
 请求体：
 
 ```json
 {
   "application_id": 1,
-  "interview_time": "2026-05-26 14:30",
-  "mode": "offline",
-  "location": "会议室 A",
+  "interview_time": "2026-05-30 14:30",
+  "mode": "online",
+  "location": "腾讯会议 123456",
   "note": "请准备项目介绍"
 }
 ```
 
-说明：
-
-- `mode` 仅支持 `online` / `offline`
-- `interview_time` 支持 `RFC3339` 或 `2006-01-02 15:04`
-- 创建面试后，投递状态会自动更新为 `interview`
-
-### HR 查看面试列表
-
-`GET /api/hr/interviews`
-
-### HR 更新面试状态
-
-`PUT /api/hr/interviews/:id/status`
-
-请求体：
+响应：
 
 ```json
 {
-  "status": "done"
+  "message": "create interview success",
+  "id": 2001
 }
 ```
 
-HR 常用状态：`scheduled` / `done` / `cancelled`
+### 7.2 HR 面试列表
 
-### 候选人查看面试列表
+- `GET /api/hr/interviews`
 
-`GET /api/candidate/interviews`
+响应：`{ "interviews": [...] }`
 
-### 候选人接受/拒绝面试
+### 7.3 Candidate 面试列表
 
-`PUT /api/candidate/interviews/:id/status`
+- `GET /api/candidate/interviews`
+
+响应：`{ "interviews": [...] }`
+
+### 7.4 HR 更新面试状态
+
+- `PUT /api/hr/interviews/:id/status`
 
 请求体：
 
 ```json
-{
-  "status": "accepted"
-}
+{ "status": "done" }
 ```
 
-候选人仅允许：`accepted` / `rejected`。
+### 7.5 Candidate 接受/拒绝面试
 
-面试状态说明：
+- `PUT /api/candidate/interviews/:id/status`
 
-- `scheduled`：已安排，待候选人确认
-- `accepted`：候选人已接受
-- `rejected`：候选人已拒绝（终态）
-- `done`：HR 标记完成（终态）
-- `cancelled`：HR 取消（终态）
+请求体：
 
-## AI 接口（HR）
+```json
+{ "status": "accepted" }
+```
 
-### 发起 AI 对话
+说明：Candidate 仅允许 `accepted` / `rejected`。
 
-`POST /api/hr/ai/chat`
+## 8. AI 助手接口（HR）
+
+### 8.1 发送问题
+
+- `POST /api/hr/ai/chat`
 
 请求体：
 
 ```json
 {
-  "question": "有哪些候选人更匹配 Go 后端岗位？"
+  "question": "张伟适合什么岗位？"
 }
 ```
 
@@ -409,13 +459,13 @@ HR 常用状态：`scheduled` / `done` / `cancelled`
 
 ```json
 {
-  "answer": "..."
+  "answer": "根据候选人简历与当前岗位要求，张伟更适合..."
 }
 ```
 
-### 查询 AI 历史消息
+### 8.2 查看历史记录
 
-`GET /api/hr/ai/history`
+- `GET /api/hr/ai/history`
 
 响应示例：
 
@@ -424,11 +474,24 @@ HR 常用状态：`scheduled` / `done` / `cancelled`
   "messages": [
     {
       "id": 1,
-      "hr_id": 1,
+      "hr_id": 5,
       "role": "user",
-      "content": "有哪些候选人更匹配 Go 后端岗位？",
-      "created_at": "2026-05-26 10:00:00"
+      "content": "张伟适合什么岗位？",
+      "created_at": "2026-05-26 15:27:13"
+    },
+    {
+      "id": 2,
+      "hr_id": 5,
+      "role": "assistant",
+      "content": "根据简历证据...",
+      "created_at": "2026-05-26 15:27:14"
     }
   ]
 }
 ```
+
+## 9. 备注
+
+- gRPC 错误会被网关统一转换为 HTTP 错误。
+- AI 问答默认只在 HR 角色下开放。
+- 实际字段以 protobuf 与后端返回为准。

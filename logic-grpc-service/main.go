@@ -4,6 +4,7 @@ import (
 	"log"
 	"net"
 
+	"logic-grpc-service/internal/cache"
 	"logic-grpc-service/internal/config"
 	"logic-grpc-service/internal/db"
 	"logic-grpc-service/internal/rpc/recruitpb"
@@ -37,6 +38,15 @@ func main() {
 		log.Printf("oss storage disabled: %v", err)
 	}
 
+	// 初始化 Redis 客户端（用于分布式锁、缓存等）
+	redisClient, err := cache.NewRedisClient(cfg.Redis)
+	if err != nil {
+		log.Printf("redis connection disabled: %v", err)
+		redisClient = nil // Redis 连接失败时降级运行
+	} else {
+		log.Printf("redis connected: %s", cfg.Redis.Addr)
+	}
+
 	listener, err := net.Listen("tcp", cfg.GRPCAddr)
 	if err != nil {
 		log.Fatalf("listen grpc failed: %v", err)
@@ -46,9 +56,18 @@ func main() {
 	// 将 proto 中声明的服务接口，绑定到具体实现。
 	recruitpb.RegisterAuthServiceServer(grpcServer, service.NewAuthService(mysqlDB))
 	recruitpb.RegisterJobServiceServer(grpcServer, service.NewJobService(mysqlDB))
-	recruitpb.RegisterCandidateServiceServer(grpcServer, service.NewCandidateService(mysqlDB, ossStorage))
+	recruitpb.RegisterCandidateServiceServer(grpcServer, service.NewCandidateService(mysqlDB, ossStorage, redisClient))
 	recruitpb.RegisterInterviewServiceServer(grpcServer, service.NewInterviewService(mysqlDB))
 	recruitpb.RegisterAIChatServiceServer(grpcServer, service.NewAIChatService(mysqlDB, cfg.AI, ossStorage))
+
+	// 优雅退出：关闭 Redis 连接
+	if redisClient != nil {
+		defer func() {
+			if err := redisClient.Close(); err != nil {
+				log.Printf("redis close error: %v", err)
+			}
+		}()
+	}
 
 	log.Printf("logic-grpc-service listening on %s", cfg.GRPCAddr)
 	if err := grpcServer.Serve(listener); err != nil {

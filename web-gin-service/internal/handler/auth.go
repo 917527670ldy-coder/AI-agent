@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"web-gin-service/internal/cache"
 	"web-gin-service/internal/middleware"
 	"web-gin-service/internal/rpc/logicclient"
 	"web-gin-service/internal/rpc/recruitpb"
@@ -19,11 +20,14 @@ type AuthHandler struct {
 
 	// JWT 仍然由 Web 层签发，因为 JWT 是浏览器访问 HTTP API 的凭证。
 	jwtSecret string
+
+	// Redis 用于 JWT 黑名单（登出后 Token 立即失效）。
+	redis *cache.RedisClient
 }
 
 // NewAuthHandler 创建认证 HTTP 处理器，负责登录注册接口和 JWT 签发。
-func NewAuthHandler(authClient *logicclient.AuthClient, jwtSecret string) *AuthHandler {
-	return &AuthHandler{authClient: authClient, jwtSecret: jwtSecret}
+func NewAuthHandler(authClient *logicclient.AuthClient, jwtSecret string, redis *cache.RedisClient) *AuthHandler {
+	return &AuthHandler{authClient: authClient, jwtSecret: jwtSecret, redis: redis}
 }
 
 type registerRequest struct {
@@ -112,6 +116,59 @@ func (h *AuthHandler) Profile(c *gin.Context) {
 		"username": c.GetString("username"),
 		"role":     c.GetString("role"),
 	})
+}
+
+// Logout 将当前 JWT 加入黑名单，使其立即失效。
+// 用户登出后，即使 Token 未过期也无法继续使用。
+func (h *AuthHandler) Logout(c *gin.Context) {
+	tokenString, exists := c.Get("token_string")
+	if !exists || tokenString == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "token not found in context"})
+		return
+	}
+
+	token := tokenString.(string)
+
+	// 获取 Token 的剩余有效期，黑名单 Key 的过期时间应与之相同
+	// 这样 Token 过期后黑名单 Key 自动删除，避免 Redis 内存浪费
+	claims := &middleware.Claims{}
+	parsedToken, err := jwt.ParseWithClaims(token, claims, func(t *jwt.Token) (interface{}, error) {
+		return []byte(h.jwtSecret), nil
+	})
+	if err != nil || !parsedToken.Valid {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid token"})
+		return
+	}
+
+	// 计算剩余有效期
+	var ttl time.Duration
+	if claims.ExpiresAt != nil {
+		remaining := time.Until(claims.ExpiresAt.Time)
+		if remaining > 0 {
+			ttl = remaining
+		} else {
+			// Token 已过期，没必要加入黑名单
+			c.JSON(http.StatusOK, gin.H{"message": "logout success (token already expired)"})
+			return
+		}
+	} else {
+		// 没有设置过期时间的 Token，设置一个默认的黑名单过期时间（24 小时）
+		ttl = 24 * time.Hour
+	}
+
+	// 将 Token 加入 Redis 黑名单
+	blacklistKey := "jwt:blacklist:" + token
+	if h.redis != nil {
+		err := h.redis.Set(c.Request.Context(), blacklistKey, "revoked", ttl)
+		if err != nil {
+			// Redis 错误时记录日志但仍返回成功（降级策略）
+			// 生产环境可根据需求决定是否返回错误
+			c.JSON(http.StatusOK, gin.H{"message": "logout success (cache error, token will still expire naturally)"})
+			return
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "logout success"})
 }
 
 // generateToken 根据用户 ID、用户名和角色生成浏览器后续访问接口用的 JWT。

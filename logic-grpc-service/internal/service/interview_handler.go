@@ -109,9 +109,41 @@ func (s *InterviewService) UpdateInterviewStatus(ctx context.Context, req *recru
 		return nil, status.Error(codes.PermissionDenied, "hr cannot set candidate response directly")
 	}
 
-	if err := s.db.WithContext(ctx).Model(&interview).Update("status", req.Status).Error; err != nil {
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&interview).Update("status", req.Status).Error; err != nil {
+			return err
+		}
+		if err := syncApplicationStatusByInterviewStatus(tx, interview.ApplicationID, req.Status, isCandidate); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, status.Error(codes.Internal, "update interview status failed")
 	}
 
 	return &recruitpb.MessageResponse{Message: "update interview status success"}, nil
+}
+
+func syncApplicationStatusByInterviewStatus(tx *gorm.DB, applicationID int64, interviewStatus string, byCandidate bool) error {
+	var nextStatus string
+	switch interviewStatus {
+	case "scheduled", "accepted":
+		nextStatus = "interview"
+	case "cancelled":
+		// HR 取消面试后，投递状态回退为已查看，避免候选人页继续显示“进入面试”
+		nextStatus = "viewed"
+	case "rejected":
+		// 候选人拒绝面试不等于简历不合适，回退为已查看状态。
+		// （HR 不能直接设置 rejected，见上方权限校验）
+		if byCandidate {
+			nextStatus = "viewed"
+		}
+	}
+	if nextStatus == "" {
+		return nil
+	}
+	return tx.Model(&model.Application{}).
+		Where("id = ?", applicationID).
+		Update("status", nextStatus).Error
 }
